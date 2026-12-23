@@ -11,7 +11,7 @@ output = root/'target/cadpilot-probe'/('adapter-'+str(uuid.uuid4()))
 output.mkdir()
 paths = [root/'apps/desktop/src-tauri/src/cadpilot.rs',root/'apps/desktop/src-tauri/src/freecad.rs',root/'Cargo.lock',
          root/'apps/desktop/src-tauri/src/jobs.rs',root/'apps/desktop/src-tauri/src/process.rs',root/'apps/desktop/src-tauri/src/project.rs',root/'apps/desktop/src-tauri/src/main.rs',
-         root/'apps/desktop/src/main.ts',root/'apps/desktop/src/contracts.ts',root/'apps/desktop/tests/design-flow.mjs', Path(__file__),
+         root/'apps/desktop/src/chat.ts',root/'apps/desktop/src/contracts.ts',root/'apps/desktop/tests/chat-flow.mjs', Path(__file__),
          *sorted((root/'apps/desktop/src-tauri/resources/freecad').glob('cadpilot*'))]
 source_hashes = {str(path.relative_to(root)):hashlib.sha256(path.read_bytes()).hexdigest() for path in paths}
 command = ['cargo','test','-p','hazlomexa','--lib','actual_cadpilot','--','--ignored','--nocapture','--test-threads=1']

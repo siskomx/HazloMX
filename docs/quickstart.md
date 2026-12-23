@@ -2,6 +2,12 @@
 
 Hazlo is a chat. The connected programs own their editors and documents.
 
+The line at the top shows whether your AI, program and project are ready.
+**Conexiones** opens a side panel that says what is missing and how to fix it,
+including an installed AI client whose version is not supported. **Historial**
+opens saved conversations and results. A new conversation offers three examples;
+choosing one only writes the message, so you can edit it before sending.
+
 1. Open or create a local project in **Conexiones**. **Carpeta del proyecto**
    shows its full folder; project files and chat history are kept there.
 2. Choose your AI. Hazlo automatically checks installed Codex and Claude Code
@@ -23,7 +29,10 @@ Hazlo is a chat. The connected programs own their editors and documents.
    If a bridge is missing or an API is disabled, follow the connection message;
    manual selection remains available. Orca Remote API must be enabled by you
    with LAN access off. CLI fallback is a file workflow, not live editing.
-5. Review the proposed operation and save destination, then approve it. Hazlo
+5. Review the proposed operation and save destination, then approve it. The card
+   above the message box shows what changes, the exact action, where it is saved,
+   whether you can undo it, and a preview for sketches, simple drawings, component
+   moves and blocks. **Condiciones completas y detalles técnicos** has the rest. Hazlo
    supplies the selected project folder to the AI, and shows it during native
    operation review. Asking to save "in the Hazlo project" refers to that folder,
    which can differ from the original document's folder. The AI should ask when

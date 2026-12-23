@@ -4,16 +4,14 @@ mod desktop_codex;
 mod desktop_ollama;
 
 use hazlomexa::{
-    agent, cadcraft, cadpilot, claude, codex,
+    agent, claude, codex,
     host_tools::{
         DiscoveredCadDocument, DiscoveredDrawing, DiscoveredLivePcb, DiscoveredPcb,
         DiscoveredSchematic, DiscoveredSlice, HostTools,
     },
-    jobs::{AgentSource, ArduinoRuntime, InferenceView, JobView, ModelProfile, Workflow},
-    kicad, orca,
+    jobs::{AgentSource, ArduinoRuntime, InferenceView, JobView, Workflow},
     project::{ArtifactFormat, Project, Snapshot},
-    tool_bridge::{BridgeConfig, ToolBridge},
-    Dimensions,
+    tool_bridge::ToolBridge,
 };
 use serde::Serialize;
 use std::{
@@ -29,7 +27,7 @@ struct AppState {
     workflow: Arc<Workflow>,
     freecad: Mutex<PathBuf>,
     tools: Arc<HostTools>,
-    bridge: Mutex<Option<ToolBridge>>,
+    client_issues: Mutex<hazlomexa::client_discovery::Issues>,
     claude: Mutex<Option<claude::Runtime>>,
     codex: Mutex<Option<codex::Runtime>>,
     codex_login: Arc<Mutex<Option<desktop_codex::Login>>>,
@@ -85,7 +83,7 @@ struct DesktopSnapshot {
     kicad: Option<PathBuf>,
     konnect: Option<PathBuf>,
     orca: Option<PathBuf>,
-    agent_tools_enabled: bool,
+    client_issues: hazlomexa::client_discovery::Issues,
     claude: Option<claude::Runtime>,
     codex: Option<codex::Runtime>,
     codex_login: Option<desktop_codex::LoginView>,
@@ -153,20 +151,16 @@ fn snapshot(state: &AppState) -> Result<DesktopSnapshot, String> {
             .as_ref()
             .filter(|turn|scope.as_ref().is_some_and(|scope|turn.scope.project==scope.project && turn.scope.task.as_ref().map(|t|t.id)==scope.task.as_ref().map(|t|t.id)))
             .map(|turn| turn.view.clone()),
-        agent_tools_enabled: state
-            .bridge
-            .lock()
-            .map_err(|e| e.to_string())?
-            .as_ref()
-            .is_some_and(|b| b.config().is_ok()),
+        client_issues: state.client_issues.lock().map_err(|e| e.to_string())?.clone(),
     })
 }
 
 #[tauri::command]
 async fn detect_clients(state: State<'_, AppState>) -> Result<DesktopSnapshot, String> {
     if desktop_codex::agent_busy(&state)? { return snapshot(&state); }
-    let (codex, claude) = tauri::async_runtime::spawn_blocking(hazlomexa::client_discovery::discover)
+    let (codex, claude, issues) = tauri::async_runtime::spawn_blocking(hazlomexa::client_discovery::discover)
         .await.map_err(|_| "No se pudo comprobar los clientes instalados.")?;
+    *state.client_issues.lock().map_err(|e| e.to_string())? = issues;
     if !desktop_codex::agent_busy(&state)? {
         let mut selected = state.codex.lock().map_err(|e| e.to_string())?;
         if selected.is_none() { *selected = codex; }
@@ -501,34 +495,6 @@ async fn start_claude_chat(
 }
 
 #[tauri::command]
-async fn set_agent_tools(
-    state: State<'_, AppState>,
-    enabled: bool,
-) -> Result<Option<BridgeConfig>, String> {
-    let mut bridge = state.bridge.lock().map_err(|e| e.to_string())?;
-    if !enabled {
-        *bridge = None;
-        return Ok(None);
-    }
-    if state.workflow.view()?.project.is_none() {
-        return Err("Selecciona un proyecto antes de conectar un agente.".into());
-    }
-    if let Some(current) = bridge.as_ref() {
-        if let Ok(config) = current.config() {
-            return Ok(Some(config));
-        }
-    }
-    *bridge = None;
-    let helper = std::env::current_exe()
-        .map_err(|e| e.to_string())?
-        .with_file_name("hazlomexa-tools.exe");
-    let connected = ToolBridge::start(state.tools.clone(), &helper)?;
-    let config = connected.config()?;
-    *bridge = Some(connected);
-    Ok(Some(config))
-}
-
-#[tauri::command]
 async fn select_cadcraft(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
@@ -574,22 +540,6 @@ async fn select_orca(
     .map_err(|e| e.to_string())??;
     snapshot(&state)
 }
-#[tauri::command]
-async fn prepare_slice(
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
-    request: orca::Request,
-) -> Result<DesktopSnapshot, String> {
-    let workflow = state.workflow.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let (root, model, profiles) = pick_slice_sources(&app)?;
-        workflow.propose_slice(root, model, profiles, request)
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    snapshot(&state)
-}
-
 fn pick_slice_sources(app: &tauri::AppHandle) -> Result<(PathBuf, PathBuf, [PathBuf; 3]), String> {
     let model = app
         .dialog()
@@ -663,36 +613,6 @@ async fn discover_slice(
 }
 
 #[tauri::command]
-async fn read_cadpilot_result(
-    state: State<'_, AppState>,
-    job_id: Uuid,
-) -> Result<serde_json::Value, String> {
-    let tools = state.tools.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        tools.call("read_verified_result", serde_json::json!({"job_id":job_id}))
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
-async fn prepare_cadpilot_followup(
-    state: State<'_, AppState>,
-    project_id: Uuid,
-    base_job_id: Uuid,
-    result_sha256: String,
-    request: cadpilot::Request,
-) -> Result<DesktopSnapshot, String> {
-    let workflow = state.workflow.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        workflow.propose_cadpilot_followup(project_id, base_job_id, result_sha256, request)
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    snapshot(&state)
-}
-
-#[tauri::command]
 async fn discover_cad_document(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
@@ -737,39 +657,6 @@ async fn discover_cad_document(
 }
 
 #[tauri::command]
-async fn prepare_cadpilot(
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
-    request: cadpilot::Request,
-) -> Result<DesktopSnapshot, String> {
-    request.validate()?;
-    let workflow = state.workflow.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let source = app
-            .dialog()
-            .file()
-            .set_title("Seleccione el documento FCStd original para inspeccionar su copia")
-            .add_filter("FreeCAD", &["FCStd"])
-            .blocking_pick_file()
-            .ok_or("Selección cancelada.")?
-            .into_path()
-            .map_err(|e| e.to_string())?;
-        let addon = app
-            .dialog()
-            .file()
-            .set_title("Seleccione la carpeta del paquete CADPilot 0.7.7")
-            .blocking_pick_folder()
-            .ok_or("Selección cancelada.")?
-            .into_path()
-            .map_err(|e| e.to_string())?;
-        workflow.propose_cadpilot(source, addon, request)
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    snapshot(&state)
-}
-
-#[tauri::command]
 async fn select_kicad(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
@@ -789,20 +676,6 @@ async fn select_kicad(
     })
     .await
     .map_err(|e| e.to_string())??;
-    snapshot(&state)
-}
-#[tauri::command]
-async fn prepare_kicad(
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
-    units: kicad::Units,
-) -> Result<DesktopSnapshot, String> {
-    let workflow = state.workflow.clone();
-    tauri::async_runtime::spawn_blocking(move||{
-        let root=app.dialog().file().set_title("Seleccione la carpeta que contiene el proyecto KiCad y todas sus dependencias locales").blocking_pick_folder().ok_or("Selección cancelada.")?.into_path().map_err(|e|e.to_string())?;
-        let entry=app.dialog().file().set_directory(&root).set_title("Seleccione la hoja principal o PCB dentro de esa carpeta").add_filter("KiCad",&["kicad_sch","kicad_pcb"]).blocking_pick_file().ok_or("Selección cancelada.")?.into_path().map_err(|e|e.to_string())?;
-        workflow.propose_kicad(root,entry,units)
-    }).await.map_err(|e|e.to_string())??;
     snapshot(&state)
 }
 #[tauri::command]
@@ -864,23 +737,6 @@ async fn discover_pcb(
     .map_err(|e| e.to_string())?
 }
 #[tauri::command]
-async fn prepare_pcb_move(
-    state: State<'_, AppState>,
-    selection: Uuid,
-    component: Uuid,
-    units: kicad::Units,
-    x: f64,
-    y: f64,
-) -> Result<DesktopSnapshot, String> {
-    let tools = state.tools.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        tools.propose_pcb_move(selection, component, units, x, y)
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    snapshot(&state)
-}
-#[tauri::command]
 async fn discover_schematic(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
@@ -918,89 +774,6 @@ async fn discover_schematic(
 }
 
 #[tauri::command]
-async fn prepare_discovered_schematic(
-    state: State<'_, AppState>,
-    selection: Uuid,
-    reference: String,
-    value: String,
-) -> Result<DesktopSnapshot, String> {
-    let tools = state.tools.clone();
-    tauri::async_runtime::spawn_blocking(move || tools.propose_value(selection, reference, value))
-        .await
-        .map_err(|e| e.to_string())??;
-    snapshot(&state)
-}
-
-#[tauri::command]
-async fn prepare_konnect(
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
-    units: kicad::Units,
-    reference: String,
-    value: String,
-) -> Result<DesktopSnapshot, String> {
-    let workflow = state.workflow.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let root = app
-            .dialog()
-            .file()
-            .set_title("Seleccione la carpeta del proyecto KiCad y sus dependencias locales")
-            .blocking_pick_folder()
-            .ok_or("Selección cancelada.")?
-            .into_path()
-            .map_err(|e| e.to_string())?;
-        let entry = app
-            .dialog()
-            .file()
-            .set_directory(&root)
-            .set_title("Seleccione el esquema que contiene el componente")
-            .add_filter("Esquema KiCad", &["kicad_sch"])
-            .blocking_pick_file()
-            .ok_or("Selección cancelada.")?
-            .into_path()
-            .map_err(|e| e.to_string())?;
-        workflow.propose_konnect_value(root, entry, units, reference, value)
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    snapshot(&state)
-}
-#[tauri::command]
-async fn read_kicad_summary(
-    state: State<'_, AppState>,
-    job_id: Uuid,
-) -> Result<kicad::CheckSummary, String> {
-    let workflow = state.workflow.clone();
-    tauri::async_runtime::spawn_blocking(move || workflow.kicad_summary(job_id))
-        .await
-        .map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
-async fn prepare_drawing(
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
-    request: cadcraft::Request,
-) -> Result<DesktopSnapshot, String> {
-    let workflow = state.workflow.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let path = app
-            .dialog()
-            .file()
-            .set_title("Seleccione el dibujo original para trabajar en una copia")
-            .add_filter("Dibujos", &["dxf", "dwg"])
-            .blocking_pick_file()
-            .ok_or("Selección cancelada.")?
-            .into_path()
-            .map_err(|e| e.to_string())?;
-        workflow.propose_drawing(path, request)
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    snapshot(&state)
-}
-
-#[tauri::command]
 async fn discover_drawing(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
@@ -1033,26 +806,6 @@ async fn discover_drawing(
     })
     .await
     .map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
-async fn prepare_selected_drawing(
-    state: State<'_, AppState>,
-    selection: Uuid,
-    request: cadcraft::Request,
-) -> Result<DesktopSnapshot, String> {
-    let tools = state.tools.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        tools.propose_selected_drawing(
-            selection,
-            request,
-            false,
-            Arc::new(std::sync::atomic::AtomicBool::new(false)),
-        )
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    snapshot(&state)
 }
 
 #[tauri::command]
@@ -1095,7 +848,6 @@ async fn select_project(
     *state.chat_session.lock().map_err(|e| e.to_string())? = None;
     *state.codex_session.lock().map_err(|e| e.to_string())? = None;
     *state.chat.lock().map_err(|e| e.to_string())? = None;
-    *state.bridge.lock().map_err(|e| e.to_string())? = None;
     snapshot(&state)
 }
 
@@ -1119,35 +871,6 @@ async fn select_freecad(
     state.workflow.set_executable(path.clone())?;
     *state.freecad.lock().map_err(|e| e.to_string())? = path;
     snapshot(&state)
-}
-
-#[tauri::command]
-fn start_proposal(state: State<AppState>, dimensions: Dimensions) -> Result<JobView, String> {
-    state.workflow.propose(dimensions)
-}
-
-#[tauri::command]
-fn edit_proposal(
-    state: State<AppState>,
-    job_id: Uuid,
-    dimensions: Dimensions,
-) -> Result<JobView, String> {
-    state.workflow.edit(job_id, dimensions)
-}
-
-#[tauri::command]
-fn start_compile(state: State<AppState>, fqbn: String, source: String) -> Result<JobView, String> {
-    state.workflow.propose_compile(fqbn, source)
-}
-
-#[tauri::command]
-fn edit_compile(
-    state: State<AppState>,
-    job_id: Uuid,
-    fqbn: String,
-    source: String,
-) -> Result<JobView, String> {
-    state.workflow.edit_compile(job_id, fqbn, source)
 }
 
 #[tauri::command]
@@ -1229,20 +952,6 @@ async fn select_agent_sketch(
 }
 
 #[tauri::command]
-fn start_agent_edit(state: State<AppState>, source: String) -> Result<JobView, String> {
-    state.workflow.propose_agent(source)
-}
-
-#[tauri::command]
-fn edit_agent_proposal(
-    state: State<AppState>,
-    job_id: Uuid,
-    source: String,
-) -> Result<JobView, String> {
-    state.workflow.edit_agent(job_id, source)
-}
-
-#[tauri::command]
 fn approve_operation(
     state: State<AppState>,
     approval_id: Uuid,
@@ -1269,49 +978,6 @@ fn approve_operation(
 #[tauri::command]
 fn cancel_job(state: State<AppState>, job_id: Uuid) -> Result<JobView, String> {
     state.workflow.cancel(job_id)
-}
-
-#[tauri::command]
-fn start_inference(
-    state: State<AppState>,
-    profile: ModelProfile,
-    prompt: String,
-    events: Channel<InferenceView>,
-) -> Result<DesktopSnapshot, String> {
-    if state
-        .chat
-        .lock()
-        .map_err(|e| e.to_string())?
-        .as_ref()
-        .is_some_and(|t| t.view.busy)
-    {
-        return Err("Detén la conversación con Claude antes de iniciar Ollama.".into());
-    }
-    let dispatch = state.workflow.start_inference(profile, &prompt)?;
-    let workflow = state.workflow.clone();
-    tauri::async_runtime::spawn(async move {
-        let result = match dispatch.profile.client() {
-            Ok(client) => {
-                client
-                    .propose(&prompt, dispatch.cancelled.clone(), |text| {
-                        if let Ok(Some(view)) = workflow.inference_delta(&dispatch, &text) {
-                            let _ = events.send(view);
-                        }
-                    })
-                    .await
-            }
-            Err(error) => Err(error),
-        };
-        if let Ok(Some(view)) = workflow.finish_inference(dispatch, result) {
-            let _ = events.send(view);
-        }
-    });
-    snapshot(&state)
-}
-
-#[tauri::command]
-fn cancel_inference(state: State<AppState>, id: Uuid) -> Result<InferenceView, String> {
-    state.workflow.cancel_inference(id)
 }
 
 #[tauri::command]
@@ -1470,7 +1136,7 @@ fn main() {
                 }
             let tools = Arc::new(HostTools::new(workflow.clone()));
             tools.configure_native_discovery(app.path().resource_dir()?,data.clone())?;
-            app.manage(AppState { workflow, freecad:Mutex::new(freecad), tools, bridge:Mutex::new(None), claude:Mutex::new(None), codex:Mutex::new(None), codex_login:Arc::new(Mutex::new(None)), codex_session:Mutex::new(None), chat:Arc::new(Mutex::new(None)), chat_session:Mutex::new(None) });
+            app.manage(AppState { workflow, freecad:Mutex::new(freecad), tools, client_issues:Mutex::new(Default::default()), claude:Mutex::new(None), codex:Mutex::new(None), codex_login:Arc::new(Mutex::new(None)), codex_session:Mutex::new(None), chat:Arc::new(Mutex::new(None)), chat_session:Mutex::new(None) });
             // Building another WebView can dispatch IPC into the already loading main window.
             #[cfg(debug_assertions)]
             if smoke_project.is_some() {
@@ -1485,7 +1151,7 @@ fn main() {
                 window.app_handle().exit(0);
             }
         })
-        .invoke_handler(tauri::generate_handler![get_snapshot, task_action, correct_chat, ensure_task_workspace, prepare_diagnostic_tool, conversation_history, detect_clients, connect_native_tools, disconnect_native_tools, cancel_source_inspection, discover_cad_document, discover_slice, discover_live_drawing, discover_live_pcb, discover_pcb, prepare_pcb_move, desktop_codex::answer_codex_question, desktop_codex::select_codex, desktop_codex::connect_codex, desktop_codex::cancel_codex_login, desktop_codex::open_codex_login, desktop_codex::start_codex_chat, select_claude, start_claude_chat, desktop_ollama::start_ollama_chat, cancel_chat, set_agent_tools, discover_schematic, prepare_discovered_schematic, select_konnect, prepare_konnect, read_cadpilot_result, prepare_cadpilot_followup, prepare_cadpilot, select_orca, prepare_slice, select_project, select_freecad, select_arduino, select_cadcraft, prepare_drawing, discover_drawing, prepare_selected_drawing, select_kicad, prepare_kicad, read_kicad_summary, install_agent_companion, connect_agent, select_agent_sketch, start_agent_edit, edit_agent_proposal, start_proposal, edit_proposal, start_compile, edit_compile, approve_operation, cancel_job, open_artifact, start_inference, cancel_inference])
+        .invoke_handler(tauri::generate_handler![get_snapshot, task_action, correct_chat, ensure_task_workspace, prepare_diagnostic_tool, conversation_history, detect_clients, connect_native_tools, disconnect_native_tools, cancel_source_inspection, discover_cad_document, discover_slice, discover_live_drawing, discover_live_pcb, discover_pcb, desktop_codex::answer_codex_question, desktop_codex::select_codex, desktop_codex::connect_codex, desktop_codex::cancel_codex_login, desktop_codex::open_codex_login, desktop_codex::start_codex_chat, select_claude, start_claude_chat, desktop_ollama::start_ollama_chat, cancel_chat, discover_schematic, select_konnect, select_orca, select_project, select_freecad, select_arduino, select_cadcraft, discover_drawing, select_kicad, install_agent_companion, connect_agent, select_agent_sketch, approve_operation, cancel_job, open_artifact])
         .run(tauri::generate_context!()).expect("Hazlo Mexa desktop could not start");
 }
 
@@ -1497,7 +1163,7 @@ mod tests {
         use std::os::windows::fs::OpenOptionsExt;
         use std::sync::atomic::Ordering;
         let root=std::env::temp_dir().join(format!("hazlo-owned-question-{}",Uuid::new_v4()));std::fs::create_dir(&root).unwrap();let project=Project::create(&root).unwrap();let freecad=root.join("FreeCADCmd.exe");let workflow=Arc::new(Workflow::new(freecad.clone(),root.join("profiles")).unwrap());workflow.select_project(project).unwrap();workflow.task_state().unwrap();
-        let state=AppState{tools:Arc::new(HostTools::new(workflow.clone())),workflow,freecad:Mutex::new(freecad),bridge:Mutex::new(None),claude:Mutex::new(None),codex:Mutex::new(None),codex_login:Arc::new(Mutex::new(None)),codex_session:Mutex::new(None),chat:Arc::new(Mutex::new(None)),chat_session:Mutex::new(None)};
+        let state=AppState{tools:Arc::new(HostTools::new(workflow.clone())),workflow,freecad:Mutex::new(freecad),client_issues:Mutex::new(Default::default()),claude:Mutex::new(None),codex:Mutex::new(None),codex_login:Arc::new(Mutex::new(None)),codex_session:Mutex::new(None),chat:Arc::new(Mutex::new(None)),chat_session:Mutex::new(None)};
         let scope=state.workflow.conversation_scope().unwrap().unwrap();let id=Uuid::new_v4();let question_id=Uuid::new_v4();let cancel=Arc::new(std::sync::atomic::AtomicBool::new(false));let (send,mut receive)=tokio::sync::oneshot::channel();
         let request=codex::QuestionRequest{request_id:serde_json::json!("PRIVATE_NATIVE_REQUEST"),questions:vec![codex::Question{id:"intent".into(),header:"Intent".into(),question:"MODEL_QUESTION_SENTINEL".into(),options:None,is_other:true,is_secret:false}]};
         *state.chat.lock().unwrap()=Some(ChatTurn{scope:scope.clone(),view:ChatView{provider:"codex",id,project_id:scope.project.0,sequence:1,busy:true,cancelled:false,text:String::new(),error:None,question:Some(ChatQuestion{id:question_id,questions:request.questions.clone()})},cancel:cancel.clone(),question:Some(PendingQuestion{request,_answer:send})});
@@ -1522,7 +1188,7 @@ mod tests {
             tools: Arc::new(HostTools::new(workflow.clone())),
             workflow,
             freecad: Mutex::new(freecad),
-            bridge: Mutex::new(None),
+            client_issues: Mutex::new(Default::default()),
             claude: Mutex::new(None),
             codex: Mutex::new(None),
             codex_login: Arc::new(Mutex::new(None)),

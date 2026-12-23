@@ -22,7 +22,7 @@ record = dict(passed=passed, exit_code=result.returncode, command=command,
               expected_tests=expected, native_ui_verified=False, installed_workflow_verified=False,
               source_hashes={str(path.relative_to(root)): hashlib.sha256(path.read_bytes()).hexdigest()
                              for path in [root/'Cargo.lock', *sorted((root/'apps/desktop/src-tauri/src').glob('*.rs')),
-                                          root/'apps/desktop/src/main.ts', root/'apps/desktop/src/contracts.ts']})
+                                          root/'apps/desktop/src/chat.ts', root/'apps/desktop/src/contracts.ts']})
 (output / 'status.json').write_text(json.dumps(record, indent=2), encoding='utf-8')
 assert passed, str(output)
 print(json.dumps(dict(passed=True, evidence=str(output))))

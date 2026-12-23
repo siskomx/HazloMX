@@ -41,11 +41,9 @@ Structured question recovery: `rtk proxy node apps/desktop/tests/question-answer
 
 [PCB held-host-read refusal](../../../docs/research/pcb-busy-read-2026-10-13/README.md) reproduces the old synchronous-open cancellation stall and verifies prompt busy-file refusal with source/staging preservation, nonpublication and recovery. Run `rtk proxy python tests/konnect/verify_blocked_read.py --pcb` from the repository root; `--workflow` separately verifies actual schematic cancellation and the full SDK deadline. PCB SDK mutation/deadline and native UI remain outside this gate.
 
-[Relative PCB guide checks](../../../docs/research/pcb-guided-move-2026-10-13/README.md) are included in `rtk proxy python apps/desktop/tests/verify-agent-context.py`: direction/distance gathering, metric/inch/mils, exact precision/bounds, draft-only behavior and pending-question context resets. Native guided interaction and signed-in acceptance remain unverified.
+The guided form checks were removed with the form interface. Their recorded evidence remains: [relative PCB guide](../../../docs/research/pcb-guided-move-2026-10-13/README.md) and [measured box](../../../docs/research/cadpilot-guided-size-2026-10-13/README.md). Current connected-chat context checks are in `chat-flow.mjs` and `chat-context.mjs`.
 
-[Guided measured-box checks](../../../docs/research/cadpilot-guided-size-2026-10-13/README.md) run through `rtk proxy python apps/desktop/tests/verify-agent-context.py`: explicit metric/imperial final-size questions, unchanged other dimensions, cancellation/ambiguity/bounds, pending-question resets and native-size versus world-extent preview labels. This is headless frontend fixture evidence, not native engineering or signed-in acceptance.
 
-For connected-chat desktop context, run `rtk python apps/desktop/tests/verify-agent-context.py` from the repository root. It freezes frontend hashes, builds TypeScript/Vite, runs all nine headless browser workflows for both provider callers, and retains twenty selection/draft cases. This is a mocked IPC caller gate; it does not replace signed-in or native/installed conversation acceptance.
 
 From the repository root, build the package test fixtures:
 

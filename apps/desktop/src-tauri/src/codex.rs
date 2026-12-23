@@ -107,7 +107,7 @@ pub fn identify(executable: std::path::PathBuf) -> Result<Runtime, String> {
         || String::from_utf8_lossy(&result.stdout).trim() != "codex-cli 0.159.2"
         || crate::claude::fingerprint(&executable)? != sha256
     {
-        return Err("Esta conexión requiere Codex 0.159.2, la versión verificada.".into());
+        return Err(crate::client_discovery::unsupported("Codex", &result.stdout, "0.159.2"));
     }
     Ok(Runtime {
         executable,

@@ -299,7 +299,7 @@ pub fn identify(executable: std::path::PathBuf) -> Result<Runtime, String> {
         || !matches!(String::from_utf8_lossy(&result.stdout).trim(), "2.1.285 (Claude Code)" | "2.1.302 (Claude Code)")
         || fingerprint(&executable)? != hash
     {
-        return Err("Esta conexión requiere Claude Code 2.1.285 o 2.1.302.".into());
+        return Err(crate::client_discovery::unsupported("Claude Code", &result.stdout, "2.1.285 o 2.1.302"));
     }
     Ok(Runtime {
         executable,

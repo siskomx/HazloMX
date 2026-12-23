@@ -401,8 +401,8 @@ try {
   assert.equal(await page.locator("#change-summary img").count(), 0);
   assert.match(await page.locator("#change-details").textContent(), /"command": "move"/);
   assert.match(await page.locator("#change-details").textContent(), /"current_entities"/);
-  assert.match(await page.locator("#change-facts").innerText(), /Unidades del dibujo: milímetros/);
-  assert.match(await page.locator("#change-facts").innerText(), /1\. Mover elementos/);
+  assert.match(await page.locator("#change-facts").textContent(), /Unidades del dibujo: milímetros/);
+  assert.match(await page.locator("#change-facts").textContent(), /1\. Mover elementos/);
   assert.equal(await page.locator("#change-facts img").count(), 0);
   assert.equal(await page.locator("#approval input, #approval textarea").count(), 0);
   assert.equal(await page.evaluate(() => window.approvals), 1, "A native tool plan was automatically approved");
@@ -538,9 +538,9 @@ try {
       await page.evaluate(input => window.setPendingJob(input),{schema_version:1,job_id:jobId,...fields});
       await page.locator("#program-actions button").filter({hasNotText:/Detectar y conectar|Conectar MCP nativo|Usar herramientas de la CLI/}).first().click();
       await page.locator("#approve:enabled").waitFor();
-      assert.match(await page.locator("#change-facts").innerText(),/El resultado se guarda en el proyecto/);
-      assert(!/undefined|NaN/.test(await page.locator("#change-facts").innerText()));
-      if(program==="slice") assert.match(await page.locator("#change-facts").innerText(),/Cama seleccionada: High Temp Plate/);
+      assert.match(await page.locator("#change-facts").textContent(),/El resultado se guarda en el proyecto/);
+      assert(!/undefined|NaN/.test(await page.locator("#change-facts").textContent()));
+      if(program==="slice") assert.match(await page.locator("#change-facts").textContent(),/Cama seleccionada: High Temp Plate/);
       assert.match(await page.locator("#approve").innerText(),/pedir revisión/);
       const before = (await chatCalls()).length;
       await page.locator("#prompt").fill("Mi siguiente pregunta todavía es un borrador.");
@@ -679,7 +679,7 @@ try {
     await page.evaluate(()=>window.setPendingJob({schema_version:1,live_cad_version:1,job_id:crypto.randomUUID(),document_name:"Enclosure",document_token:"11111111-1111-4111-8111-111111111111",state_sha256:"a".repeat(64),description:"Haz la carcasa más larga",before:[{name:"InternalBox",label:"Carcasa",type:"Part::Box",properties:{Length:"25.4 mm"}}],operations:[{action:"edit_object",obj_name:"InternalBox",obj_properties:{Length:30.4}}]}));
     await page.locator("#program-actions button").filter({hasNotText:/Detectar y conectar|Conectar MCP nativo|Usar herramientas de la CLI/}).first().click();
     await page.locator("#approve:enabled").waitFor();
-    const facts=await page.locator("#change-facts").innerText();
+    const facts=await page.locator("#change-facts").textContent();
     assert.match(facts,/Carcasa[\s\S]*25.4 mm → 30.4 mm/);
     assert.match(facts,/No se guarda ni exporta el modelo/);
     assert(!facts.includes("InternalBox")&&!facts.includes("archivos originales se conservan"));
@@ -700,7 +700,7 @@ try {
     await page.evaluate(()=>window.setPendingJob({schema_version:1,live_cad_version:1,job_id:crypto.randomUUID(),document_name:"Enclosure",document_token:"11111111-1111-4111-8111-111111111111",state_sha256:"a".repeat(64),description:"Guarda la carcasa terminada",before:[],operations:[{action:"save_as"}]}));
     await page.locator("#program-actions button").filter({hasNotText:/Detectar y conectar|Conectar MCP nativo|Usar herramientas de la CLI/}).first().click();
     await page.locator("#approve:enabled").waitFor();
-    const facts=await page.locator("#change-facts").innerText();
+    const facts=await page.locator("#change-facts").textContent();
     assert.match(facts,/FreeCAD abrirá Guardar como/);
     assert.match(facts,/Guardar no es una edición de geometría/);
     assert(!facts.includes("No se guarda ni exporta"));
@@ -717,7 +717,7 @@ try {
     await page.evaluate(()=>window.setPendingJob({schema_version:1,live_cad_version:1,job_id:crypto.randomUUID(),document_name:"Enclosure",document_token:"11111111-1111-4111-8111-111111111111",state_sha256:"a".repeat(64),description:"Exporta la carcasa a STEP",before:[{name:"InternalBox",label:"Carcasa",properties:{}}],operations:[{action:"export_step",obj_name:"InternalBox"}]}));
     await page.locator("#program-actions button").filter({hasNotText:/Detectar y conectar|Conectar MCP nativo|Usar herramientas de la CLI/}).first().click();
     await page.locator("#approve:enabled").waitFor();
-    const facts=await page.locator("#change-facts").innerText();
+    const facts=await page.locator("#change-facts").textContent();
     assert.match(facts,/Exportar la pieza abierta a STEP/);
     assert.match(await page.locator("#document-scope").textContent(),/exportar una pieza a STEP/);
     assert(!(await page.locator("#document-scope").textContent()).includes("exportar en vivo sigue pendiente"));
@@ -743,7 +743,7 @@ try {
       movement:{uuid:"1390739f-0b91-4d50-b8ae-92acd725ec51",reference:"R1",expected_x_mm:25.4,expected_y_mm:0,x_mm:50.8,y_mm:0}}));
     await page.locator("#program-actions button").filter({hasNotText:/Detectar y conectar|Conectar MCP nativo|Usar herramientas de la CLI/}).first().click();
     await page.locator("#approve:enabled").waitFor();
-    const facts=await page.locator("#change-facts").innerText();
+    const facts=await page.locator("#change-facts").textContent();
     assert.match(facts,/10k \(R1\)[\s\S]*horizontal 1, vertical 0 pulgadas → horizontal 2, vertical 0 pulgadas/);
     assert.match(facts,/archivo todavía no se guardará/);
     assert(!facts.includes("1390739f"));
@@ -781,7 +781,7 @@ try {
       source:"// unsaved note\nvoid loop() { delay(500); }\n"}));
     await page.locator("#program-actions button").filter({hasNotText:/Detectar y conectar|Conectar MCP nativo|Usar herramientas de la CLI/}).first().click();
     await page.locator("#approve:enabled").waitFor();
-    const facts=await page.locator("#change-facts").innerText();
+    const facts=await page.locator("#change-facts").textContent();
     assert.match(facts,/sketch abierto de Arduino Agent/);
     assert.match(facts,/cambios sin guardar/);
     assert(!facts.includes("Guardar una copia") && !facts.includes("archivos originales se conservan"));
@@ -801,7 +801,7 @@ try {
           state_sha256:"b".repeat(64),source,eol:1,dirty:true,source_is_untrusted_data:true},source});
     });
     await page.locator("#program-actions button").filter({hasNotText:/Detectar y conectar|Conectar MCP nativo|Usar herramientas de la CLI/}).first().click();await page.locator("#approve:enabled").waitFor();
-    const savingFacts=await page.locator("#change-facts").innerText();
+    const savingFacts=await page.locator("#change-facts").textContent();
     assert.match(savingFacts,/Guardar el sketch abierto/);assert.match(savingFacts,/Guardar no se deshace/);
     assert.match(await page.locator("#change-details").textContent(),/Código actual que guardará Arduino Agent/);
     const beforeSaving=(await chatCalls()).length;
@@ -819,7 +819,7 @@ try {
       operations:[{action:"edit_object",obj_name:"InternalCone",obj_properties:{Radius1:"0.5 in",Radius2:"0.25 in"}}]}));
     await page.locator("#program-actions button").filter({hasNotText:/Detectar y conectar|Conectar MCP nativo|Usar herramientas de la CLI/}).first().click();
     await page.locator("#approve:enabled").waitFor();
-    const facts=await page.locator("#change-facts").innerText();
+    const facts=await page.locator("#change-facts").textContent();
     assert.match(facts,/diámetro del círculo de la base: 20 mm → 1 in/);
     assert.match(facts,/diámetro del círculo del otro extremo: 10 mm → 0.5 in/);
     assert.match(facts,/Diámetro significa ancho completo/);
@@ -840,7 +840,7 @@ try {
         state_sha256:"c".repeat(64),source_is_untrusted_data:true,components:[]}}));
     await page.locator("#program-actions button").filter({hasNotText:/Detectar y conectar|Conectar MCP nativo|Usar herramientas de la CLI/}).first().click();
     await page.locator("#approve:enabled").waitFor();
-    const facts=await page.locator("#change-facts").innerText();
+    const facts=await page.locator("#change-facts").textContent();
     assert.match(facts,/Exportar una copia editable/);
     assert.match(facts,/No se guarda ni se cambia el documento abierto/);
     assert(!facts.includes("Mover un componente"));
@@ -875,7 +875,7 @@ try {
       operation:{action:"move_circle",handle:"100",delta:[0.1,0]}}));
     await page.getByRole("button",{name:"Elegir CADCraft CLI para copias…",exact:true}).click();
     await page.locator("#approve:enabled").waitFor();
-    const facts=await page.locator("#change-facts").innerText();
+    const facts=await page.locator("#change-facts").textContent();
     assert.match(facts,/dibujo abierto en CADCraft/);
     assert.match(facts,/0[.,]1 pulgadas en horizontal/);
     assert.match(facts,/No se guarda ni exporta/);
@@ -896,7 +896,7 @@ try {
       operation:{action:"export_dxf"}}));
     await page.getByRole("button",{name:"Elegir CADCraft CLI para copias…",exact:true}).click();
     await page.locator("#approve:enabled").waitFor();
-    assert.match(await page.locator("#change-facts").innerText(),/copia del dibujo abierto de CADCraft a DXF[\s\S]*sin guardar[\s\S]*no cambia de nombre/);
+    assert.match(await page.locator("#change-facts").textContent(),/copia del dibujo abierto de CADCraft a DXF[\s\S]*sin guardar[\s\S]*no cambia de nombre/);
     const exportCount=(await chatCalls()).length;
     await page.locator("#approve").click();await page.locator("#send:enabled").waitFor();
     assert.equal((await chatCalls()).length,exportCount+1);
@@ -935,9 +935,9 @@ try {
         catalog_sha256:"d".repeat(64),description:"Cambiar con la herramienta propia <img src=x>",calls:["tshark","usbpcap","serial"].includes(program) ? [] : [{tool:"program_owned_tool",arguments:{new_parameter:"0.1 in"}}],
         readback:{tool:"observe_native_state",arguments:{}},guard:{call:{tool:"observe_native_state",arguments:{}},result_sha256:"e".repeat(64)}});
       if(["rea","tshark","usbpcap","serial"].includes(program)) await send("Muestra la propuesta pendiente."); else await page.locator("#program-actions button").filter({hasNotText:/Detectar y conectar|Conectar MCP nativo|Desconectar herramientas|Actualizar herramientas|Usar herramientas de la CLI/}).first().click();
-      await page.locator("#approve:enabled").waitFor();assert.match(await page.locator("#change-facts").innerText(),/herramientas nativas[\s\S]*no son una certificación independiente/);
+      await page.locator("#approve:enabled").waitFor();assert.match(await page.locator("#change-facts").textContent(),/herramientas nativas[\s\S]*no son una certificación independiente/);
       assert.equal(await page.locator("#change-facts img").count(),0);
-      assert((await page.locator("#change-facts").innerText()).includes("Carpeta del proyecto de Hazlo: C:\\owned\\other-folder"));
+      assert((await page.locator("#change-facts").textContent()).includes("Carpeta del proyecto de Hazlo: C:\\owned\\other-folder"));
       const before=(await chatCalls()).length;await page.locator("#approve").click();await page.locator("#send:enabled").waitFor();
       assert.equal((await chatCalls()).length,before+1);
       assert.match(JSON.parse((await chatCalls()).at(-1).args.prompt).user_request,/sin afirmar verificación independiente/);
