@@ -9,7 +9,7 @@ define the missing parameters/software together, approve edits through the
 selected program's native tools, then read back and finalize the result.
 The programs own their editors and documents.
 
-[Download the Windows alpha](https://github.com/siskomx/HazloMX/releases/tag/v0.1.0-alpha.5).
+[Download the Windows alpha](https://github.com/siskomx/HazloMX/releases/tag/v0.1.0-alpha.6).
 
 Rea and its Node runtime are included. Choosing software or opening its project
 detects compatible installed MCP/CLI tools and creates Hazlo's local connection

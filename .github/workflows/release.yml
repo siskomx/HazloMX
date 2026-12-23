@@ -1,0 +1,39 @@
+# Puts the tested installer, its checksum and the notes on a release, next to GitHub's source code.
+# Run it from Actions > Release with a version. It also runs when someone publishes a release by hand.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version, such as v0.1.0-alpha.7
+        required: true
+        type: string
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish the installer
+    if: github.event_name == 'release' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Attach the installer that passed the Windows checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+        run: bash .github/release.sh
