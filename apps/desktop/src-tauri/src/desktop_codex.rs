@@ -45,7 +45,7 @@ pub(crate) fn answer_owned_question(state:&AppState,id:Uuid,question_id:Uuid,ans
     *state.chat_session.lock().map_err(|_|"No se pudo invalidar el contexto anterior.")?=None;
     Ok(view)
 }
-use hazlomexa::{claude, codex, tool_bridge::ToolBridge};
+use hazlomexa::{claude, codex, program_setup::Client, tool_bridge::ToolBridge};
 use serde::Serialize;
 use std::{
     path::PathBuf,
@@ -71,6 +71,60 @@ pub(crate) struct LoginView {
 pub(crate) struct Login {
     pub view: LoginView,
     cancel: Arc<AtomicBool>,
+    /// Claude can finish with a code that the browser shows.
+    codes: Option<tokio::sync::mpsc::Sender<String>>,
+}
+pub(crate) type LoginSlot = Arc<std::sync::Mutex<Option<Login>>>;
+fn slot(state: &AppState, client: Client) -> &LoginSlot {
+    match client {
+        Client::Codex => &state.codex_login,
+        Client::Claude => &state.claude_login,
+    }
+}
+fn signing_in(slot: &LoginSlot) -> Result<bool, String> {
+    Ok(slot.lock().map_err(|e| e.to_string())?.as_ref().is_some_and(|login| login.view.busy))
+}
+pub(crate) fn login_busy(state: &AppState) -> Result<bool, String> {
+    Ok(signing_in(&state.codex_login)? || signing_in(&state.claude_login)?)
+}
+pub(crate) fn login_view(slot: &LoginSlot) -> Result<Option<LoginView>, String> {
+    Ok(slot.lock().map_err(|e| e.to_string())?.as_ref().map(|login| login.view.clone()))
+}
+/// Records what a client said about its saved account, without replacing a sign-in in progress.
+fn record(slot: &LoginSlot, connected: Option<bool>) -> Result<(), String> {
+    let mut login = slot.lock().map_err(|e| e.to_string())?;
+    if login.as_ref().is_some_and(|login| login.view.busy) {
+        return Ok(());
+    }
+    let sequence = login.as_ref().map_or(1, |login| login.view.sequence + 1);
+    *login = connected.map(|connected| Login {
+        view: LoginView { id: Uuid::new_v4(), sequence, busy: false, cancelled: false, connected, auth_url: None, error: None },
+        cancel: Arc::new(AtomicBool::new(false)),
+        codes: None,
+    });
+    Ok(())
+}
+/// People who already signed in should not have to do it again each time Hazlo opens.
+pub(crate) async fn check_accounts(app: &tauri::AppHandle, state: &AppState) -> Result<(), String> {
+    let claude = state.claude.lock().map_err(|e| e.to_string())?.clone();
+    let codex = state.codex.lock().map_err(|e| e.to_string())?.clone();
+    let claude_account = async {
+        match claude {
+            Some(runtime) => tauri::async_runtime::spawn_blocking(move || claude::signed_in(&runtime)).await.ok().flatten(),
+            None => None,
+        }
+    };
+    let codex_account = async {
+        let folder = app.path().app_local_data_dir().ok()?.join("codex-client");
+        // Without this folder nobody has signed in through Hazlo yet.
+        let runtime = codex.filter(|_| folder.join("config.toml").is_file())?;
+        let home = home(app).ok()?;
+        let check = codex::authenticate(runtime, home.clone(), home.join("workspace"), false, Arc::new(AtomicBool::new(false)), |_| {});
+        Some(tokio::time::timeout(std::time::Duration::from_secs(20), check).await.ok()?.ok()?.connected)
+    };
+    let (claude, codex) = tokio::join!(claude_account, codex_account);
+    record(&state.claude_login, claude)?;
+    record(&state.codex_login, codex)
 }
 pub(crate) fn agent_busy(state: &AppState) -> Result<bool, String> {
     let chat = state
@@ -79,13 +133,7 @@ pub(crate) fn agent_busy(state: &AppState) -> Result<bool, String> {
         .map_err(|e| e.to_string())?
         .as_ref()
         .is_some_and(|turn| turn.view.busy);
-    Ok(chat
-        || state
-            .codex_login
-            .lock()
-            .map_err(|e| e.to_string())?
-            .as_ref()
-            .is_some_and(|login| login.view.busy))
+    Ok(chat || login_busy(state)?)
 }
 fn home(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     let home = app
@@ -94,6 +142,7 @@ fn home(app: &tauri::AppHandle) -> Result<PathBuf, String> {
         .map_err(|e| e.to_string())?
         .join("codex-client");
     std::fs::create_dir_all(home.join("workspace")).map_err(|e| e.to_string())?;
+    std::fs::write(home.join("config.toml"), codex::BASE_CONFIG).map_err(|e| e.to_string())?;
     Ok(home)
 }
 
@@ -105,8 +154,9 @@ pub(crate) async fn select_codex(
     if agent_busy(&state)? {
         return Err("Detén la conversación o conexión antes de cambiar Codex.".into());
     }
+    let window = app.clone();
     let runtime = tauri::async_runtime::spawn_blocking(move || {
-        let path = app
+        let path = window
             .dialog()
             .file()
             .set_title("Selecciona Codex 0.159.2 · codex.exe")
@@ -125,84 +175,95 @@ pub(crate) async fn select_codex(
     *state.codex_session.lock().map_err(|e| e.to_string())? = None;
     *state.codex_login.lock().map_err(|e| e.to_string())? = None;
     *state.codex.lock().map_err(|e| e.to_string())? = Some(runtime);
+    check_accounts(&app, &state).await?;
     snapshot(&state)
 }
 
 #[tauri::command]
-pub(crate) async fn connect_codex(
+pub(crate) async fn connect_client(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
+    client: Client,
     events: Channel<LoginView>,
 ) -> Result<DesktopSnapshot, String> {
-    let runtime = state
-        .codex
-        .lock()
-        .map_err(|e| e.to_string())?
-        .clone()
-        .ok_or("Primero elige Codex instalado.")?;
+    const MISSING: &str = "Primero instala o elige la IA.";
+    let codex = state.codex.lock().map_err(|e| e.to_string())?.clone();
+    let claude = state.claude.lock().map_err(|e| e.to_string())?.clone();
+    if match client { Client::Codex => codex.is_none(), Client::Claude => claude.is_none() } {
+        return Err(MISSING.into());
+    }
     let chat = state.chat.lock().map_err(|e| e.to_string())?;
     if chat.as_ref().is_some_and(|turn| turn.view.busy)
         || state.workflow.view()?.inference.is_some_and(|i| i.busy)
     {
         return Err("Detén la conversación antes de conectar la cuenta.".into());
     }
-    let mut login = state.codex_login.lock().map_err(|e| e.to_string())?;
-    if login.as_ref().is_some_and(|login| login.view.busy) {
-        return Err("La conexión de Codex ya está en curso.".into());
+    if login_busy(&state)? {
+        return Err("Ya hay una conexión de cuenta en curso.".into());
     }
-    let sequence = login.as_ref().map_or(1, |login| login.view.sequence + 1);
     let home = home(&app)?;
-    std::fs::write(home.join("config.toml"), codex::BASE_CONFIG).map_err(|e| e.to_string())?;
+    let slot = slot(&state, client).clone();
     let id = Uuid::new_v4();
     let cancelled = Arc::new(AtomicBool::new(false));
-    *login = Some(Login {
-        view: LoginView {
-            id,
-            sequence,
-            busy: true,
-            cancelled: false,
-            connected: false,
-            auth_url: None,
-            error: None,
-        },
-        cancel: cancelled.clone(),
-    });
-    drop(login);
-    drop(chat);
-    let slot = state.codex_login.clone();
-    tauri::async_runtime::spawn(async move {
-        let result = codex::authenticate(
-            runtime,
-            home.clone(),
-            home.join("workspace"),
-            cancelled.clone(),
-            |update| {
-                if let Ok(mut slot) = slot.lock() {
-                    if let Some(login) = slot
-                        .as_mut()
-                        .filter(|login| login.view.id == id && !login.view.cancelled)
-                    {
-                        login.view.connected = update.connected;
-                        login.view.auth_url = update.auth_url;
-                        login.view.sequence += 1;
-                        let _ = events.send(login.view.clone());
-                    }
-                }
+    let (send, codes) = tokio::sync::mpsc::channel(1);
+    {
+        let mut login = slot.lock().map_err(|e| e.to_string())?;
+        if login.as_ref().is_some_and(|login| login.view.busy) {
+            return Err("Ya hay una conexión de cuenta en curso.".into());
+        }
+        let sequence = login.as_ref().map_or(1, |login| login.view.sequence + 1);
+        *login = Some(Login {
+            view: LoginView {
+                id,
+                sequence,
+                busy: true,
+                cancelled: false,
+                connected: false,
+                auth_url: None,
+                error: None,
             },
-        )
-        .await;
+            cancel: cancelled.clone(),
+            codes: (client == Client::Claude).then_some(send),
+        });
+    }
+    drop(chat);
+    tauri::async_runtime::spawn(async move {
+        let link = |auth_url: Option<String>| {
+            if let Ok(mut slot) = slot.lock() {
+                if let Some(login) = slot
+                    .as_mut()
+                    .filter(|login| login.view.id == id && !login.view.cancelled)
+                {
+                    login.view.auth_url = auth_url;
+                    login.view.sequence += 1;
+                    let _ = events.send(login.view.clone());
+                }
+            }
+        };
+        let result = match (client, codex, claude) {
+            (Client::Codex, Some(runtime), _) => {
+                codex::authenticate(runtime, home.clone(), home.join("workspace"), true, cancelled.clone(), |update| link(update.auth_url))
+                    .await
+                    .map(|view| view.connected)
+            }
+            (Client::Claude, _, Some(runtime)) => {
+                claude::authenticate(runtime, codes, cancelled.clone(), |url| link(Some(url))).await.map(|()| true)
+            }
+            _ => Err(MISSING.into()),
+        };
         if let Ok(mut slot) = slot.lock() {
             if let Some(login) = slot.as_mut().filter(|login| login.view.id == id) {
                 login.view.busy = false;
                 login.view.auth_url = None;
                 login.view.sequence += 1;
+                login.codes = None;
                 if cancelled.load(Ordering::SeqCst) {
                     login.view.cancelled = true;
                     login.view.connected = false;
                     login.view.error = None;
                 } else {
                     match result {
-                        Ok(view) => login.view.connected = view.connected,
+                        Ok(connected) => login.view.connected = connected,
                         Err(error) => {
                             login.view.connected = false;
                             login.view.error = Some(error);
@@ -217,8 +278,8 @@ pub(crate) async fn connect_codex(
 }
 
 #[tauri::command]
-pub(crate) fn cancel_codex_login(state: State<AppState>, id: Uuid) -> Result<LoginView, String> {
-    let mut login = state.codex_login.lock().map_err(|e| e.to_string())?;
+pub(crate) fn cancel_login(state: State<AppState>, client: Client, id: Uuid) -> Result<LoginView, String> {
+    let mut login = slot(&state, client).lock().map_err(|e| e.to_string())?;
     let login = login
         .as_mut()
         .filter(|login| login.view.id == id && login.view.busy)
@@ -231,14 +292,30 @@ pub(crate) fn cancel_codex_login(state: State<AppState>, id: Uuid) -> Result<Log
 }
 
 #[tauri::command]
-pub(crate) fn open_codex_login(state: State<AppState>, id: Uuid) -> Result<(), String> {
-    let login = state.codex_login.lock().map_err(|e| e.to_string())?;
+pub(crate) fn submit_login_code(state: State<AppState>, id: Uuid, code: String) -> Result<(), String> {
+    let code = claude::login_code(&code)?;
+    let login = state.claude_login.lock().map_err(|e| e.to_string())?;
+    login
+        .as_ref()
+        .filter(|login| login.view.id == id && login.view.busy && !login.view.cancelled)
+        .and_then(|login| login.codes.as_ref())
+        .ok_or("La conexión cambió o ya terminó.")?
+        .try_send(code)
+        .map_err(|_| "Hazlo ya envió un código. Espera la respuesta.".into())
+}
+
+#[tauri::command]
+pub(crate) fn open_login(state: State<AppState>, client: Client, id: Uuid) -> Result<(), String> {
+    let login = slot(&state, client).lock().map_err(|e| e.to_string())?;
     let url = login
         .as_ref()
         .filter(|login| login.view.id == id && login.view.busy && !login.view.cancelled)
         .and_then(|login| login.view.auth_url.as_deref())
         .ok_or("Vuelve a conectar para obtener un enlace vigente.")?;
-    let url = codex::login_url(url)?;
+    let url = match client {
+        Client::Codex => codex::login_url(url)?,
+        Client::Claude => claude::login_url(url)?,
+    };
     let url: Vec<_> = url.encode_utf16().chain(Some(0)).collect();
     let verb: Vec<_> = "open".encode_utf16().chain(Some(0)).collect();
     let result = unsafe {
@@ -252,7 +329,7 @@ pub(crate) fn open_codex_login(state: State<AppState>, id: Uuid) -> Result<(), S
         )
     } as isize;
     if result <= 32 {
-        return Err("Windows no pudo abrir el navegador para conectar Codex.".into());
+        return Err("Windows no pudo abrir el navegador para conectar tu cuenta.".into());
     }
     Ok(())
 }
@@ -288,7 +365,7 @@ pub(crate) async fn start_codex_chat(
         .lock()
         .map_err(|e| e.to_string())?
         .clone()
-        .ok_or("Primero elige Codex instalado.")?;
+        .ok_or("Conecta Codex antes de conversar.")?;
     let mut current = state.chat.lock().map_err(|e| e.to_string())?;
     if current.as_ref().is_some_and(|turn| turn.view.busy)
         || state
@@ -344,7 +421,7 @@ pub(crate) async fn start_codex_chat(
                 .map_err(|e| e.to_string())??
                 != expected
             {
-                return Err("Codex cambió. Selecciónalo de nuevo.".into());
+                return Err("Codex se actualizó. Hazlo comprueba la nueva versión; después vuelve a enviar tu mensaje.".into());
             }
             if workflow.conversation_scope()?.as_ref()!=Some(&scope){return Err("La conversación cambió; no se inició otra sesión de IA.".into());}
             let bridge = ToolBridge::start_chat(tools, &helper, selected_project, Some(program), "codex")?;

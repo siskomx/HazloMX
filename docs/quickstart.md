@@ -2,11 +2,23 @@
 
 Hazlo is a chat. The connected programs own their editors and documents.
 
+The line at the top shows whether your AI, program and project are ready.
+**Conexiones** opens a side panel that says what is missing and how to fix it,
+including an installed AI client whose version is not supported. **Historial**
+opens saved conversations and results. A new conversation offers three examples;
+choosing one only writes the message, so you can edit it before sending.
+
 1. Open or create a local project in **Conexiones**. **Carpeta del proyecto**
    shows its full folder; project files and chat history are kept there.
 2. Choose your AI. Hazlo automatically checks installed Codex and Claude Code
-   clients. Claude uses its existing sign-in. Codex requires **Conectar cuenta**
-   for Hazlo's scoped connection. Manual client selection is available if needed.
+   clients. If yours is missing, or is another version, a card above the message
+   box offers **Instalar y conectar**: Hazlo downloads the tested version from its publisher,
+   checks it and keeps its own copy, which you can remove in **Conexiones**. It
+   then opens the official sign-in page in your browser. Hazlo
+   never sees your password, and it remembers that you signed in. If Claude shows a
+   code instead of returning to Hazlo, paste it in the card. An existing Claude Code
+   sign-in is reused. You never need to locate a file; using a copy from another
+   folder is under **Opciones avanzadas**.
 3. Describe what you want to create or change, and what it is for. You can start
    without measurements, component references or property names. The chat helps
    choose the program and asks for missing information. Use metric or imperial
@@ -23,7 +35,13 @@ Hazlo is a chat. The connected programs own their editors and documents.
    If a bridge is missing or an API is disabled, follow the connection message;
    manual selection remains available. Orca Remote API must be enabled by you
    with LAN access off. CLI fallback is a file workflow, not live editing.
-5. Review the proposed operation and save destination, then approve it. Hazlo
+
+   If the program is not installed, Hazlo offers it in the chat; see
+   [Install a program from the chat](#install-a-program-from-the-chat).
+5. Review the proposed operation and save destination, then approve it. The card
+   above the message box shows what changes, the exact action, where it is saved,
+   whether you can undo it, and a preview for sketches, simple drawings, component
+   moves and blocks. **Condiciones completas y detalles técnicos** has the rest. Hazlo
    supplies the selected project folder to the AI, and shows it during native
    operation review. Asking to save "in the Hazlo project" refers to that folder,
    which can differ from the original document's folder. The AI should ask when
@@ -37,6 +55,25 @@ require additional reviewed queries. **Actualizar herramientas y versiones**
 refreshes discovery and release information; it does not install software.
 Connection-triggered release checks are cached for 24 hours. Installed schemas,
 not repository release announcements, determine the available operations.
+
+## Install a program from the chat
+
+When your request needs a program that is missing, a card above the message box
+lists what Hazlo would download, from whom, its size, license and folder. Nothing
+is downloaded until you press **Instalar y conectar**. Hazlo then checks every
+file against a recorded hash, connects the program and continues your request.
+**Detener instalación** stops it without changing any program.
+
+- FreeCAD (with CADPilot), CADCraft, Arduino CLI, Arduino Agent, OrcaSlicer,
+  pySerial and Konnect are private copies in Hazlo's own folder. They need no
+  administrator permission and leave other installations alone. FreeCAD also
+  keeps separate settings. **Conexiones** can open or remove each copy; removing
+  it keeps your projects.
+- KiCad, Wireshark/TShark and USBPcap use their publisher's installer. Hazlo
+  opens it, you choose its options, then press **Ya terminé, conectar**.
+
+The AI can only name a program from this list. It cannot install one, choose an
+address or approve the card. Installed copies stay at the version Hazlo tested.
 
 **Runtime differences:** FreeCAD/CADPilot, selected patched CADCraft, Arduino
 Agent and KiCad PCB have live-editing evidence. Arduino CLI compilation is a

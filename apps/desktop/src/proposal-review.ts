@@ -1,4 +1,4 @@
-import type { Snapshot } from "./contracts";
+import type { NativeToolCall, Snapshot } from "./contracts";
 
 const unitNames = {mm:"milímetros", cm:"centímetros", m:"metros", in:"pulgadas", ft:"pies", mils:"milésimas de pulgada"};
 const drawingActions: Record<string, string> = {
@@ -34,9 +34,12 @@ function doubledLength(value: unknown): string | undefined {
 }
 
 /** Describe the approved input, never an assistant's claim that it performed a change. */
-export function proposalFacts(run: Snapshot): string[] {
+export function proposalFacts(run: Snapshot): string[] { return collectFacts(run,[]); }
+function collectFacts(run: Snapshot, changes: string[]): string[] {
   const input = run.input;
   const facts: string[] = [];
+  // Lines that say what will change also appear in the short review, with identical wording.
+  const change = (...lines: string[]) => { facts.push(...lines); changes.push(...lines); };
   if(input.public_document_version){
     return ["Permitir el envío de esta dirección por internet; esta autorización es distinta de editar un programa y solo vale para esta tarea y sus entradas actuales.","Dirección completa que recibirá el sitio: "+input.url,"Para qué: "+input.purpose,"El sitio recibirá también la ruta y todos los valores de la consulta. Pueden revelar información de la tarea: esta dirección es el contenido concreto que autorizas enviar.","No se adjuntan archivos ni se envían cookies, credenciales de sesión o el resto del historial. Eso no garantiza que la dirección esté libre de datos privados.","Una lectura de texto UTF-8 de hasta 512 KiB y 20 segundos. Hazlo no sigue redirecciones, ejecuta scripts ni reintenta automáticamente.","La respuesta queda local con la tarea. Compartirla con una IA requiere un permiso posterior; esta consulta no comparte otras referencias."];
   }
@@ -76,6 +79,8 @@ export function proposalFacts(run: Snapshot): string[] {
   if(input.native_tools_version){
     if(!input.guard?.checks?.some(check=>check.role==="outcome"))facts.push("No hay comprobaciones automáticas del resultado acordado. Una respuesta del programa no demostrará que la tarea esté terminada.");
     for(const check of input.guard?.checks??[])facts.push(check.role==="identity"?`Mantener la identidad de ${check.label}.`:`Comprobar ${check.label}: ${JSON.stringify(check.expected)}.`);
+    // The exact command must not depend on the assistant's description or on opening the details.
+    for(const call of [...input.calls??[],input.readback]){const command=exactCommand(call);if(command)facts.push("Comando exacto: "+command);}
     facts.push("Usar las herramientas nativas de " + input.program + ".", "Objetivo: " + input.description,
       "El programa ejecutará las llamadas del catálogo conectado; puedes revisar sus argumentos en los detalles.",
       input.calls?.length?"Las comprobaciones previas y finales usan consultas que el programa declara de solo lectura. Esa declaración no garantiza que el lote esté protegido frente a cambios simultáneos.":"Se ejecutará una sola acción del programa para el objetivo indicado. Aprobarla no significa que sea de solo lectura.",
@@ -94,8 +99,8 @@ export function proposalFacts(run: Snapshot): string[] {
       return facts;
     }
     facts.push("Cambiar el dibujo abierto en CADCraft.","Dibujo: "+input.before.title,"Objetivo: "+input.description);
-    if(op.action==="circle") facts.push(`Crear un círculo de ${number(op.diameter)} ${unit} de diámetro (ancho completo), con centro horizontal ${number(op.center[0])}, vertical ${number(op.center[1])} ${unit}.`);
-    else facts.push(`Mover el círculo ${number(op.delta[0])} ${unit} en horizontal y ${number(op.delta[1])} ${unit} en vertical.`);
+    if(op.action==="circle") change(`Crear un círculo de ${number(op.diameter)} ${unit} de diámetro (ancho completo), con centro horizontal ${number(op.center[0])}, vertical ${number(op.center[1])} ${unit}.`);
+    else change(`Mover el círculo ${number(op.delta[0])} ${unit} en horizontal y ${number(op.delta[1])} ${unit} en vertical.`);
     if(input.native_working_version===2)facts.push("La comprobación de esta copia admite como máximo dos intentos registrados del lector nativo, de hasta 60 segundos cada uno. Un intento incierto queda consumido; no se repite automáticamente. Detener o corregir pausa los siguientes pasos y otra revisión necesita una aprobación actualizada.");
     facts.push(input.native_working_version?"Verás el cambio en CADCraft y puedes deshacerlo allí. El original permanece sin guardar; Hazlo incluye una nueva copia DXF y comprueba sus datos, geometría y unidades al reabrirla por separado. Se comparan las capas y los nombres de estilos y hojas; no todas sus propiedades. La vista y la función física no se comprueban.":"Verás el cambio en CADCraft y puedes deshacerlo allí. No se guarda ni exporta el dibujo.","Hazlo comprobará la identidad nativa y releerá la geometría. Cancelar detiene la espera y no deshace una edición aceptada.");
   } else if(input.live_agent_version){
@@ -125,9 +130,10 @@ export function proposalFacts(run: Snapshot): string[] {
     const distance=(v:number)=>number(Math.abs(v))+" "+(Math.abs(v)===1 ? {mm:"milímetro",in:"pulgada",mils:"milésima de pulgada"}[input.units] : unitNames[input.units]);
     const displacement=[dx ? distance(dx)+(dx>0 ? " a la derecha" : " a la izquierda") : "",
       dy ? distance(dy)+(dy>0 ? " hacia abajo" : " hacia arriba") : ""].filter(Boolean).join(" y ");
-    facts.push("Mover un componente en la PCB abierta de KiCad.", "PCB: " + input.board_name, "Objetivo: " + input.description,
-      "Desplazamiento: " + displacement + ".",
-      label + ": " + coordinates(move.expected_x_mm,move.expected_y_mm) + " → " + coordinates(move.x_mm,move.y_mm) + ".",
+    facts.push("Mover un componente en la PCB abierta de KiCad.", "PCB: " + input.board_name, "Objetivo: " + input.description);
+    change("Desplazamiento: " + displacement + ".",
+      label + ": " + coordinates(move.expected_x_mm,move.expected_y_mm) + " → " + coordinates(move.x_mm,move.y_mm) + ".");
+    facts.push(
       "KiCad mostrará el cambio en el documento abierto. El archivo todavía no se guardará.",
       "Las pistas conservan su posición; este movimiento no vuelve a conectarlas.",
       "Hazlo comprobará el movimiento y releerá el estado nativo antes de darlo por terminado.");
@@ -141,7 +147,7 @@ export function proposalFacts(run: Snapshot): string[] {
     const names:Record<string,string>={Length:"largo",Width:"ancho",Height:"alto",Radius:"distancia del centro al borde",Radius1:"primer radio (del centro al borde)",Radius2:"segundo radio (del centro al borde)",Placement:"posición"};
     for(const operation of saving || exporting ? [] : input.operations){
       const current=input.before.find(object=>object.name===operation.obj_name);
-      facts.push(`${Object.hasOwn(actions,operation.action) ? actions[operation.action] : operation.action}: ${current?.label ?? operation.obj_name ?? "nuevo objeto"}.`);
+      change(`${Object.hasOwn(actions,operation.action) ? actions[operation.action] : operation.action}: ${current?.label ?? operation.obj_name ?? "nuevo objeto"}.`);
       for(const [key,value] of Object.entries(operation.obj_properties ?? {})){
         const type=current?.type ?? operation.obj_type ?? "";
         const measure=Object.hasOwn(circularMeasures,type) && Object.hasOwn(circularMeasures[type],key) ? circularMeasures[type][key] : undefined;
@@ -153,7 +159,7 @@ export function proposalFacts(run: Snapshot): string[] {
         const dimension=["Length","Width","Height","Radius","Radius1","Radius2"].includes(key);
         const display=(v:unknown)=>typeof v==="number" && dimension ? `${number(v)} mm` : typeof v==="string" ? v : JSON.stringify(v);
         if(diameter && !explainedDiameter){facts.push("Diámetro significa ancho completo: de un borde al opuesto pasando por el centro del círculo.");explainedDiameter=true;}
-        facts.push(`${label}: ${previous!==undefined ? (diameter ? previousDiameter : display(previous)) + " → " : ""}${diameter ? proposedDiameter : display(value)}.`);
+        change(`${label}: ${previous!==undefined ? (diameter ? previousDiameter : display(previous)) + " → " : ""}${diameter ? proposedDiameter : display(value)}.`);
       }
     }
     if (saving) facts.push("FreeCAD abrirá Guardar como para que elijas el archivo y confirmes allí cualquier sobrescritura.", "Guardar no es una edición de geometría que pueda deshacerse. Hazlo verificará el archivo guardado y releerá el documento.");
@@ -170,46 +176,115 @@ export function proposalFacts(run: Snapshot): string[] {
     if (input.pcb_move) {
       const move = input.pcb_move;
       if(input.native_origin) facts.push("Editar una nueva copia de la PCB abierta, incluidos sus cambios sin guardar. El documento abierto y su archivo original se conservan.","KiCad 10 no protege una actualización del original frente a cambios simultáneos. El movimiento se hará en una copia separada, que KiCad reabrirá y comprobará antes de publicarla.","La geometría procede de la captura nativa; los ajustes y recursos del proyecto proceden de los archivos guardados. Los ajustes pendientes en otras ventanas no se capturan. Los modelos 3D, la vista y la función física quedan sin comprobar.","Las pistas conservan su posición; mover el componente puede desconectarlas. Hazlo mostrará los hallazgos de KiCad sin llamarlos una reparación eléctrica.");
-      facts.push(`Mover el componente ${move.reference}.`, `Posición actual: ${position(move.expected_x_mm,move.expected_y_mm)}.`, `Nueva posición: ${position(move.x_mm,move.y_mm)}.`, "Las posiciones son absolutas en la placa; se muestran en milímetros.");
+      change(`Mover el componente ${move.reference}.`, `Posición actual: ${position(move.expected_x_mm,move.expected_y_mm)}.`, `Nueva posición: ${position(move.x_mm,move.y_mm)}.`);
+      facts.push("Las posiciones son absolutas en la placa; se muestran en milímetros.");
       facts.push("KiCad recalculará las zonas de cobre en la copia comprobada y conservará los informes de reglas. Las pistas mantienen su posición; los errores detectados se muestran para revisión.");
       if(input.copy_checkpoint_version)facts.push("Si la edición se confirma y termina su proceso, Hazlo conserva esa misma copia para completar la revisión. Admite hasta dos intentos de comprobación en carpetas nuevas; conserva los archivos parciales y nunca repite el movimiento para recuperar el informe. Si cambias la copia o falta su confirmación original, el trabajo queda pendiente de revisión.");
-    } else facts.push(`Cambiar el valor del componente ${input.edit.reference}: ${input.edit.expected_value} → ${input.edit.value}.`);
+    } else change(`Cambiar el valor del componente ${input.edit.reference}: ${input.edit.expected_value} → ${input.edit.value}.`);
   } else if (input.cadpilot_version) {
     const {request} = input, p = request.parameters;
     facts.push(`Documento: ${input.source_name}.`);
     const operations = {inspect:"Inspeccionar y medir",edit_box:"Cambiar las medidas de un bloque",add_box:"Añadir un bloque",add_cylinder:"Añadir un cilindro"};
-    facts.push(`${operations[request.operation]} · objeto ${request.object}.`);
+    change(`${operations[request.operation]} · objeto ${request.object}.`);
     if (request.operation !== "inspect") {
       const current = input.preview?.measurements[request.object]?.dimensions_mm;
-      if (request.operation === "edit_box" && current) facts.push(`Medidas actuales en milímetros: largo ${number(current.length)}, ancho ${number(current.width)}, alto ${number(current.height)}.`);
-      facts.push(`Medidas en ${unitNames[request.units]}.`);
-      if (request.operation === "add_cylinder") facts.push(`Diámetro completo: ${number(p.radius*2)}. Alto: ${number(p.height)}.`);
-      else facts.push(`Largo: ${number(p.length)}. Ancho: ${number(p.width)}. Alto: ${number(p.height)}.`);
-      if (request.operation.startsWith("add_")) facts.push(`Posición de origen: horizontal ${number(p.x)}, vertical ${number(p.y)}, elevación ${number(p.z)}.`);
+      if (request.operation === "edit_box" && current) change(`Medidas actuales en milímetros: largo ${number(current.length)}, ancho ${number(current.width)}, alto ${number(current.height)}.`);
+      change(`Medidas en ${unitNames[request.units]}.`);
+      if (request.operation === "add_cylinder") change(`Diámetro completo: ${number(p.radius*2)}. Alto: ${number(p.height)}.`);
+      else change(`Largo: ${number(p.length)}. Ancho: ${number(p.width)}. Alto: ${number(p.height)}.`);
+      if (request.operation.startsWith("add_")) change(`Posición de origen: horizontal ${number(p.x)}, vertical ${number(p.y)}, elevación ${number(p.z)}.`);
     }
   } else if (input.orca_version) {
     const {settings} = input;
     const [min,max] = input.mesh.bounds_mm;
-    facts.push(`Modelo: ${input.source_name}.`, `Interpretar las coordenadas del archivo en ${unitNames[input.units]}.`, `Tamaño interpretado en milímetros: largo ${number(max[0]-min[0])}, ancho ${number(max[1]-min[1])}, alto ${number(max[2]-min[2])}.`, `Preparar archivos de impresión para ${settings.machine} con ${settings.filament}.`, `Perfil: ${settings.process}.`, `Cama seleccionada: ${settings.bed}.`, `Boquilla: ${number(settings.nozzle_mm)} mm. Altura de capa: ${number(settings.layer_mm)} mm.`, `Temperaturas: boquilla ${number(settings.nozzle_c)} °C; cama ${number(settings.bed_c)} °C.`, "Solo se generan archivos; no se envían a una impresora.");
+    change(`Modelo: ${input.source_name}.`, `Interpretar las coordenadas del archivo en ${unitNames[input.units]}.`, `Tamaño interpretado en milímetros: largo ${number(max[0]-min[0])}, ancho ${number(max[1]-min[1])}, alto ${number(max[2]-min[2])}.`, `Preparar archivos de impresión para ${settings.machine} con ${settings.filament}.`, `Perfil: ${settings.process}.`, `Cama seleccionada: ${settings.bed}.`, `Boquilla: ${number(settings.nozzle_mm)} mm. Altura de capa: ${number(settings.layer_mm)} mm.`, `Temperaturas: boquilla ${number(settings.nozzle_c)} °C; cama ${number(settings.bed_c)} °C.`);
+    facts.push("Solo se generan archivos; no se envían a una impresora.");
   } else if (input.kicad_version) {
-    facts.push(`Documento: ${input.entry}.`, "Revisar las reglas del diseño y generar informes y exportaciones.", `Unidades del informe: ${unitNames[input.units]}. No cambian la escala del diseño.`);
+    change(`Documento: ${input.entry}.`, "Revisar las reglas del diseño y generar informes y exportaciones.");
+    facts.push(`Unidades del informe: ${unitNames[input.units]}. No cambian la escala del diseño.`);
   } else if (input.cadcraft_version) {
-    facts.push(`Dibujo: ${input.source_name}.`, `Unidades del dibujo: ${unitNames[input.units]}.`, `Guardar el resultado como ${input.output_format.toUpperCase()}.`);
+    facts.push(`Dibujo: ${input.source_name}.`, `Unidades del dibujo: ${unitNames[input.units]}.`);
+    change(`Guardar el resultado como ${input.output_format.toUpperCase()}.`);
     if (input.native_tools) {
-      facts.push(`Descripción de la IA: ${input.native_tools.intent}.`);
-      for (const [index, call] of input.native_tools.calls.entries()) facts.push(`${index+1}. ${Object.hasOwn(drawingActions,call.command) ? drawingActions[call.command] : call.command}.`);
+      change(`Descripción de la IA: ${input.native_tools.intent}.`);
+      for (const [index, call] of input.native_tools.calls.entries()) change(`${index+1}. ${Object.hasOwn(drawingActions,call.command) ? drawingActions[call.command] : call.command}.`);
       facts.push("Los elementos y parámetros exactos de cada acción están en los detalles del cambio.");
-    } else if (input.circle) facts.push(`Añadir un círculo de diámetro ${number(input.circle.radius*2)}, con centro horizontal ${number(input.circle.center[0])}, vertical ${number(input.circle.center[1])}.`);
+    } else if (input.circle) change(`Añadir un círculo de diámetro ${number(input.circle.radius*2)}, con centro horizontal ${number(input.circle.center[0])}, vertical ${number(input.circle.center[1])}.`);
     if (input.allow_loss) facts.push("La conversión permite perder elementos no compatibles. Revisa esta pérdida antes de aprobar.");
   } else if (input.agent_version) {
-    facts.push(`Sketch: ${input.source_name}.`, "Guardar una copia con el código propuesto. Puedes comparar el original y el cambio en los detalles.", "No se carga código a una placa ni se modifica el archivo original.");
+    change(`Sketch: ${input.source_name}.`);
+    facts.push("Guardar una copia con el código propuesto. Puedes comparar el original y el cambio en los detalles.", "No se carga código a una placa ni se modifica el archivo original.");
   } else if (input.dimensions_mm) {
     const d = input.dimensions_mm;
-    facts.push("Crear un bloque rectangular en FreeCAD.", `Medidas del resultado en milímetros: largo ${number(d.length)}, ancho ${number(d.width)}, alto ${number(d.height)}.`);
+    change("Crear un bloque rectangular en FreeCAD.", `Medidas del resultado en milímetros: largo ${number(d.length)}, ancho ${number(d.width)}, alto ${number(d.height)}.`);
   } else {
-    facts.push(`Comprobar que el código compila para ${input.fqbn === "arduino:avr:uno" ? "Arduino Uno" : input.fqbn}.`, "Se generarán el sketch, el informe y los archivos compilados. Revisa el código en los detalles.", "No se carga código a una placa.");
+    change(`Comprobar que el código compila para ${input.fqbn === "arduino:avr:uno" ? "Arduino Uno" : input.fqbn}.`);
+    facts.push("Se generarán el sketch, el informe y los archivos compilados. Revisa el código en los detalles.", "No se carga código a una placa.");
   }
   facts.push(input.live_agent_version || input.live_drawing_version || input.live_cad_version || input.live_pcb_version ? "El informe de la operación nativa se guarda en el proyecto." : "El resultado se guarda en el proyecto; los archivos originales se conservan.");
   if (run.audit?.destination) facts.push(`Carpeta de resultado dentro del proyecto: ${run.audit.destination}`);
   return facts;
+}
+
+/** The command as the program receives it, quoting only arguments that need it. */
+function exactCommand(call: NativeToolCall | undefined): string | undefined {
+  if(call?.tool!=="cli" || !Array.isArray(call.arguments.args))return;
+  return call.arguments.args.map(arg=>/^[\w.,:=@%+/\\-]+$/.test(String(arg))?String(arg):JSON.stringify(arg).replaceAll("\\\\","\\")).join(" ");
+}
+
+export type Undo = { possible: "yes" | "unneeded" | "no"; text: string };
+/** Whether a change can be reversed, and where. Shown before approval and again afterwards. */
+export function undoGuidance(run: Snapshot): Undo {
+  const input=run.input;
+  const native=(program:string):Undo=>({possible:"yes",text:`Sí. Usa Deshacer en ${program}.`});
+  const file:Undo={possible:"unneeded",text:"No hace falta: el resultado es un archivo nuevo y el original se conserva."};
+  if(input.result_checks_version)return {possible:"unneeded",text:"No hace falta: solo se comprueba una copia, sin editarla."};
+  if(input.public_document_version)return {possible:"no",text:"No. Una dirección ya enviada por internet no se puede retirar."};
+  if(input.native_tools_version)return {possible:"no",text:"No está garantizado. Hazlo no puede revertirlo; revisa si el programa ofrece Deshacer."};
+  if(input.live_drawing_version)return input.operation.action==="export_dxf"?file:native("CADCraft");
+  if(input.live_agent_version)return input.save?{possible:"no",text:"No. Guardar reemplaza el contenido anterior del archivo."}:native("Arduino Agent");
+  if(input.live_pcb_version)return input.export_copy?file:native("KiCad");
+  if(input.live_cad_version){
+    const action=input.operations[0]?.action;
+    if(action==="save_as")return {possible:"no",text:"No. Guardar no se deshace como una edición; FreeCAD te preguntará antes de sobrescribir."};
+    return action==="export_step" || !action?file:native("FreeCAD");
+  }
+  return file;
+}
+function saveDestination(run: Snapshot): string {
+  const input=run.input;
+  if(input.result_checks_version)return "Solo un informe local en el proyecto.";
+  if(input.public_document_version)return "La respuesta queda en este equipo. Compartirla con una IA necesita otro permiso.";
+  if(input.native_tools_version)return "Lo decide el programa; revisa las rutas de la acción exacta. Hazlo guarda su informe en el proyecto.";
+  if(input.live_drawing_version)return input.operation.action==="export_dxf"?"Un DXF nuevo en el proyecto. El dibujo abierto no se guarda.":input.native_working_version?"Una copia DXF nueva en el proyecto. El dibujo abierto queda sin guardar.":"El dibujo abierto queda sin guardar.";
+  if(input.live_agent_version)return (input.save?"En el archivo actual del sketch.":"En el sketch abierto; el IDE decide cuándo guardarlo.")+(input.buffer_checkpoint?.working_version?" Además, una copia nueva en el proyecto.":"");
+  if(input.live_pcb_version)return input.export_copy?"Una PCB nueva en el proyecto. El documento abierto no se guarda.":"La PCB abierta queda sin guardar.";
+  if(input.live_cad_version){
+    const action=input.operations[0]?.action;
+    return action==="save_as"?"En el archivo que elijas en FreeCAD.":action==="export_step"?"En un STEP nuevo que elijas en FreeCAD.":input.working_version?"Una copia nueva en el proyecto. El documento abierto queda sin guardar.":"El documento abierto queda sin guardar.";
+  }
+  return "Archivos nuevos en el proyecto.";
+}
+export type Review = { changes: string[]; commands: string[]; saves: string; undo: Undo; warnings: string[]; facts: string[] };
+/** The short approval review. Everything omitted here stays in `facts`, shown under the details. */
+export function proposalReview(run: Snapshot): Review {
+  const input=run.input, changes:string[]=[], commands:string[]=[], warnings:string[]=[];
+  const facts=collectFacts(run,changes);
+  if(input.public_document_version){
+    changes.push("Enviar esta dirección por internet: "+input.url,"Para qué: "+input.purpose);
+    warnings.push("La dirección puede revelar información de la tarea.");
+  }else if(input.result_checks_version)changes.push("Comprobar la copia conservada. No se repite la edición.");
+  else if(input.native_tools_version){
+    changes.push(input.description);
+    for(const call of [...input.calls??[],input.readback])if(call)commands.push(exactCommand(call)??`${call.tool} ${JSON.stringify(call.arguments??{})}`);
+    if(!input.guard?.checks?.some(check=>check.role==="outcome"))warnings.push("No hay comprobación automática del resultado; revísalo en el programa.");
+  }else if(!changes.length && "description" in input && typeof input.description==="string")changes.push(input.description);
+  const agreement="agreement" in input?input.agreement:undefined;
+  if(agreement){
+    for(const loss of agreement.losses)warnings.push("Se perdería: "+loss);
+    for(const assumption of agreement.assumptions)warnings.push("Supuesto sin medir: "+assumption);
+  }else if(input.result_checks_version || input.native_tools_version || input.live_cad_version || input.live_agent_version || input.live_pcb_version || input.live_drawing_version)warnings.push("Esta propuesta no indica resultado ni supuestos. Pide a Hazlo que la prepare de nuevo.");
+  if(input.live_pcb_version && input.movement || input.konnect_version && input.pcb_move)warnings.push("Las pistas no se mueven con la pieza; pueden quedar desconectadas.");
+  if(input.cadcraft_version && input.allow_loss)warnings.push("La conversión puede omitir elementos no compatibles.");
+  return {changes,commands,saves:saveDestination(run),undo:undoGuidance(run),warnings,facts};
 }

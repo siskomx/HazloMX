@@ -5,16 +5,10 @@ import uuid
 import xml.etree.ElementTree as ET
 import psutil
 import sys
-import os
 
-native = len(sys.argv) == 3 and sys.argv[1] == '--native-smoke'
 arduino = len(sys.argv) == 3 and sys.argv[1] == '--arduino-smoke'
-assert native or arduino or sys.argv[1:] in ([], ['--offline-webview']), 'Usage: prepare-sandbox-probe.py [--offline-webview | --native-smoke <FreeCADCmd.exe> | --arduino-smoke <owned-probe-root>]'
+assert arduino or sys.argv[1:] in ([], ['--offline-webview']), 'Usage: prepare-sandbox-probe.py [--offline-webview | --arduino-smoke <owned-probe-root>]'
 offline = '--offline-webview' in sys.argv
-if native:
-    freecad = Path(sys.argv[2]).resolve(strict=True)
-    assert freecad.name.lower() == 'freecadcmd.exe'
-    assert Path('target/debug/hazlomexa.exe').is_file(), 'Build the current debug desktop app first'
 if arduino:
     import json
     arduino_root = Path(sys.argv[2]).resolve(strict=True)
@@ -44,13 +38,6 @@ if not offline:
 if arduino:
     shutil.copy2('apps/desktop/tests/sandbox-start-arduino.ps1', root/'input/start-arduino.ps1')
     shutil.copy2('apps/desktop/tests/sandbox-check-arduino.ps1', root/'input/check-arduino.ps1')
-if native:
-    for source, name in [('target/debug/hazlomexa.exe','hazlomexa-debug.exe'),
-                         ('apps/desktop/tests/native-smoke.mjs','native-smoke.mjs'),
-                         ('apps/desktop/src/contract-fixture.ts','contract-fixture.ts'),
-                         ('apps/desktop/tests/sandbox-native-smoke.ps1','native-smoke.ps1')]:
-        shutil.copy2(source, root/'input'/name)
-    shutil.copy2(Path(os.environ['SystemRoot'])/'System32/vcruntime140.dll', root/'input/vcruntime140.dll')
 configuration = ET.Element("Configuration")
 if offline:
     ET.SubElement(configuration, "Networking").text = "Disable"
@@ -63,14 +50,6 @@ for name, readonly in [("input", "true"), ("output", "false")]:
     ET.SubElement(folder, "HostFolder").text = str((root / name).resolve())
     ET.SubElement(folder, "SandboxFolder").text = "C:\\HazloProbe\\" + name
     ET.SubElement(folder, "ReadOnly").text = readonly
-if native:
-    for host, guest in [(Path(shutil.which('node')).parent,'C:\\NodeRO'),
-                        (Path('apps/desktop/node_modules/playwright-core').resolve(),'C:\\ModulesRO'),
-                        (freecad.parent,'C:\\FreeCADRO')]:
-        folder = ET.SubElement(folders, 'MappedFolder')
-        ET.SubElement(folder, 'HostFolder').text = str(host)
-        ET.SubElement(folder, 'SandboxFolder').text = guest
-        ET.SubElement(folder, 'ReadOnly').text = 'true'
 if arduino:
     for host, guest in [(arduino_root/'runtime', 'C:\\ArduinoRO'), (arduino_root/'data', 'C:\\ArduinoDataRO')]:
         folder = ET.SubElement(folders, 'MappedFolder')

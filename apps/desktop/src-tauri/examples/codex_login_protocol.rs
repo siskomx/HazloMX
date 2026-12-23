@@ -38,6 +38,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         runtime.clone(),
         home.clone(),
         directory.clone(),
+        true,
         cancelled.clone(),
         |view| {
             assert!(

@@ -141,9 +141,15 @@ pub fn validate(program: Program, args: &[String], cwd: &Path) -> Result<(), Str
     Ok(())
 }
 
-pub fn output(args: &[String], cwd: &Path) -> Option<std::path::PathBuf> {
+/// The new capture file. TShark's -o sets a preference; only USBPcap uses it for output.
+pub fn output(program: Program, args: &[String], cwd: &Path) -> Option<std::path::PathBuf> {
+    let flags = if program == Program::Tshark {
+        ["-w", "--write-file"]
+    } else {
+        ["-o", "--output"]
+    };
     args.windows(2)
-        .find(|a| matches!(a[0].as_str(), "-w" | "-o" | "--output" | "--write-file"))
+        .find(|a| flags.contains(&a[0].as_str()))
         .map(|a| cwd.join(&a[1]))
 }
 
@@ -186,5 +192,26 @@ mod tests {
             .is_err());
         }
         std::fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn tshark_preferences_are_not_mistaken_for_the_capture_file() {
+        let cwd = Path::new("project");
+        let find = |p, args: &[&str]| {
+            output(p, &args.iter().map(|s| s.to_string()).collect::<Vec<_>>(), cwd)
+        };
+        let preference = "tcp.desegment_tcp_streams:FALSE";
+        assert_eq!(find(Program::Tshark, &["-r", "in.pcapng", "-o", preference]), None);
+        for flag in ["-w", "--write-file"] {
+            assert_eq!(
+                find(Program::Tshark, &["-i", "1", "-o", preference, flag, "new.pcapng"]),
+                Some(cwd.join("new.pcapng"))
+            );
+        }
+        for flag in ["-o", "--output"] {
+            assert_eq!(
+                find(Program::Usbpcap, &["-d", "hub", flag, "new.pcap"]),
+                Some(cwd.join("new.pcap"))
+            );
+        }
     }
 }

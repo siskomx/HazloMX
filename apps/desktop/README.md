@@ -1,6 +1,6 @@
 # Hazlo Mexa desktop
 
-Start with the [current chat quickstart](../../docs/quickstart.md) and [native-flow status](../../docs/native-flow-status.md). Hazlo discovers installed AI clients and uses native MCP/CLI catalogs. The instructions below retain their historical development scope; the current interface is a simple chat.
+Start with the [current chat quickstart](../../docs/quickstart.md) and [native-flow status](../../docs/native-flow-status.md). Hazlo discovers installed AI clients and uses native MCP/CLI catalogs. The instructions below retain their historical development scope: the form controls they name were removed, and the current interface is a simple chat.
 
 If a selected/copied file is reported as occupied, let its pending file operation finish, then retry the inspection or preparation. Hazlo now refuses an NTFS oplock wait promptly rather than letting that open block PCB cancellation. No result is published from that failure, and the original/staging copy is preserved. [Reproduced failure, fixed host-read boundary and exact acceptance scope](../../docs/research/pcb-busy-read-2026-10-13/README.md).
 
@@ -14,7 +14,7 @@ The desktop application is being implemented through the expanded [application g
 
 For Arduino, provision the official CLI 1.5.1 and AVR core 1.8.8 in a separate Hazlo Mexa toolchain, following the [runtime proof and reproduction steps](../../docs/research/arduino-runtime-2026-10-11/README.md). The prepared data folder needs `hazlomexa-toolchain.json`; ordinary global Arduino data folders are refused. Select **Sketch y compilación · Arduino**, choose the verified Uno target, describe an LED example or paste a sketch, choose **Preparar compilación**, review every line and approve. Editing code invalidates approval. The app saves Sketch.ino, checksum-valid HEX and AVR ELF; it does not upload firmware. **Ver sketch verificado** displays the approved source in a read-only dialog without requiring a text editor. HEX/ELF open their containing folder in Explorer. These controls and native runtime pickers passed installed guest checks.
 
-Run `rtk proxy node apps/desktop/tests/native-arduino.mjs target/debug/hazlomexa.exe C:/absolute/path/arduino-cli.exe C:/absolute/path/owned-data` after building the bundled debug app. This explicitly configured debug fixture uses real native IPC and real compilers. It checks stale approval, native permission denial, keyboard approval, compiler cancellation/independent cessation, failed compilation and reload preservation without models. [Evidence and scope](../../docs/research/arduino-native-2026-10-11/README.md). Current regular backend suite: 54 passed, thirteen standalone ignored entries; actual runtime tests are invoked separately.
+Run `rtk proxy node apps/desktop/tests/native-permissions.mjs target/debug/hazlomexa.exe` after building the bundled debug app. It checks in real WebView2 that only the main window can use app commands. The earlier form-based Arduino run is recorded in its [evidence and scope](../../docs/research/arduino-native-2026-10-11/README.md).
 
 CADCraft drawing workflow is now available in app source: select the official Windows x64 0.5.0 `cadcraft-cli.exe`, choose DXF/DWG/PNG, select original units (millimetres or inches), optionally add a circle, then import the original and review before approving. Conversion-loss consent is off by default. Original, result, PNG and literal conversion report are retained. [Real backend checks and unfinished native/installer scope](../../docs/research/cadcraft-app-2026-10-11/README.md). The previously certified installer below predates CADCraft support.
 
@@ -35,6 +35,8 @@ Build the frontend and the bundled debug desktop from the repository root:
 ```powershell
 rtk proxy npm ci --prefix apps/desktop
 rtk proxy npm run build --prefix apps/desktop
+rtk proxy python tests/build_rea_runtime.py
+rtk cargo build --package hazlomexa --release --bin hazlomexa-tools
 rtk cargo build --package hazlomexa --features desktop,custom-protocol --bin hazlomexa
 ```
 
@@ -46,13 +48,12 @@ Conversion constants follow NIST: [1 inch is exactly 25.4 mm](https://www.nist.g
 
 The revised Windows installer is built at `target/release/bundle/nsis/Hazlo Mexa_0.1.0_x64-setup.exe`. Its [lifecycle check](../../docs/research/chat-units-2026-10-11/installer-result.json) passed with external project preservation. [Native inch-input smoke](../../docs/research/chat-units-2026-10-11/native-result.json) and [30-case cloud benchmark](../../docs/research/benchmarks/2026-10-11-chat-units-cloud-v2/report.json) also pass; full Windows acceptance is still pending.
 
-Run `rtk proxy node apps/desktop/tests/design-flow.mjs` for unit boundaries, imperial conversion, multi-turn context, reload, and approval invalidation in the real frontend with a fixture IPC backend. It uses installed Edge (or `HAZLOMEXA_TEST_BROWSER`), creates no CAD files, and complements the real native smoke test. The expanded cloud benchmark uses the original frozen 20 cases plus ten [design conversation fixtures](../../tests/fixtures/design-conversations.json).
+Interface checks run in a browser with a simulated backend: `chat-layout.mjs` (approval always in view, previews, first-run guidance, connection check), `chat-flow.mjs` (every program and AI, about five minutes), `task-chat.mjs`, `chat-history.mjs`, `chat-storage.mjs`, `chat-context.mjs`, `image-reference.mjs`, `proposal-review.mjs`, `question-answers.mjs` and `design.mjs`. Run each with `rtk proxy node apps/desktop/tests/<name>`. They use installed Edge or `HAZLOMEXA_TEST_BROWSER`, and do not open native programs.
 
 Run `rtk proxy node apps/desktop/tests/ollama-ui-fixture.mjs --self-check` to verify controlled metadata, stalled streaming/disconnect, provider error and Spanish clarification responses without running models. Its normal mode is restricted to an owned Sandbox and binds only numeric loopback; it does not replace a running service. [Installed chat checks](../../docs/research/installed-chat-2026-10-11/status.json) cover the app controls, missing model and seeded provider-error redaction.
 
 For Spanish requests, open Ollama 0.35.1 at its default IPv4 loopback port 11434. The app checks the selected model's tested digest before sending a request. Choose Qwen3 4B local (experimental: ambiguity cases failed), or explicitly select Kimi K2.7 Code cloud (20/20 frozen cases passed). Cloud sends the request to Ollama's service using the existing signed-in account; its routing digest cannot pin mutable remote weights. No model is downloaded automatically. Missing service/model, changed metadata, clarification, or invalid output leaves CAD untouched; manual dimensions remain available. The UI can reconnect to the current inference after reload. Cancellation suppresses late results; inference itself never approves an operation.
 
-The optional native cloud smoke command adds `--cloud C:/absolute/path/ollama.exe` to the smoke invocation below. It temporarily owns port 11434 and refuses to replace an existing Ollama service; it uses existing model manifests/account without downloading models. It checks clarification, cancellation, and reload before the explicit CAD approval flow.
 
 Desktop Rust builds now embed the native KiCad PCB worker. Before the first desktop build, prepare it from the repository root with `rtk proxy python tests/kicad/build_worker.py --python C:/absolute/path/to/Python311/python.exe` (Windows x64 CPython 3.11). Development/package commands reuse a matching artifact or rebuild using `HAZLOMEXA_WORKER_PYTHON`; builds refuse stale source/dependency receipts. The installed application will use the embedded interpreter and SDK. [Native inspection proof and unfinished mutation/installed scope](../../docs/research/kicad-embedded-inspection-2026-10-15.md).
 
@@ -61,14 +62,6 @@ For live frontend development, run `rtk proxy npm run desktop --prefix apps/desk
 ```powershell
 rtk proxy python apps/desktop/tests/installer-smoke.py "target/release/bundle/nsis/Hazlo Mexa_0.1.0_x64-setup.exe" C:/absolute/path/to/test-project
 ```
-
-Run the actual WebView2 smoke check after building:
-
-```powershell
-rtk proxy node apps/desktop/tests/native-smoke.mjs C:/absolute/path/hazlomexa.exe C:/absolute/path/FreeCADCmd.exe
-```
-
-It passed locally with real FreeCAD artifacts, native permission denial for a second webview, stale/edit approval checks, keyboard activation, reload during CAD, and one-job recovery. The cloud variant also passed clarification, cancellation, and reload of a streamed proposal with the correct model selection restored. The debug-only `HAZLOMEXA_SMOKE_PROJECT` environment variable seeds a real validated test folder because CDP cannot operate native folder dialogs; release builds omit it and the unprivileged test window. Screenshots and artifacts remain in the reported temporary evidence directory. This UI test does not certify native folder-dialog interaction, external file associations, or a second machine; the installer has a separate lifecycle test.
 
 Run the Rust contract checks from the repository root:
 
@@ -153,9 +146,7 @@ The native smoke verifies visible Tab focus, keyboard approval/denial, actual ow
 
 A clean-environment installer probe is available through tests/prepare-sandbox-probe.py and tests/sandbox-probe.ps1. Preparation requires 3 GiB available host memory and creates only an owned target/sandbox-probe directory, read-only installer input, and writable evidence output. The current installed release's native manual/restart workflow passed in Windows Sandbox; see [the exact checks and remaining cases](../../docs/research/installed-release-2026-10-11/workflow-result.json). Do not infer GUI readiness solely from the probe process remaining alive; native workflow checks must follow a successful environment setup.
 
-To prepare the automated native debug smoke in a fresh guest, first build the current debug desktop binary and release installer, then run `rtk proxy python apps/desktop/tests/prepare-sandbox-probe.py --native-smoke C:/absolute/path/FreeCADCmd.exe`. Start/connect the generated owned guest and let `probe.ps1` complete its installer/WebView2 prerequisite check. Then execute the mapped `C:\HazloProbe\input\native-smoke.ps1` through `wsb exec --run-as ExistingLogin`. Read `native-suite-result.json` and both logs; a successful host CLI exit alone is insufficient. The script uses read-only Node/Playwright/FreeCAD mappings, a controlled missing-model HTTP fixture and real CAD. It tests debug instrumentation of the native commands, separately from the installed release UI. No AI model runs. Host native smoke no longer requires Python/psutil for process observation; it uses Windows CIM and process IDs. The guest attempt currently fails before test execution because no WebView2 debugging listener appears, even though the app renders. See [guest automation limitation](../../docs/research/guest-native-harness-2026-10-11/result.json); use the native manual checks for established guest workflow evidence.
 
-Add --missing-model to the native smoke command for the no-model/manual-fallback check. It temporarily owns an HTTP metadata fixture on 127.0.0.1:11434 and refuses an occupied port. It proves no prompt/download/cloud fallback, a clear missing-model error, and successful manual entry without a stale provider error. This is a controlled metadata fixture, not a local-model accuracy benchmark.
 
 Native create/open project folder pickers have also passed on the development host with an accented path, Escape cancellation, and close/restart/reopen. The project identity and original file were preserved; see [picker evidence](../../docs/research/folder-dialog-probe-2026-10-11/result-v2.json). This does not establish a second-environment installer pass.
 

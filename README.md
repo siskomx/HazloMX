@@ -13,7 +13,9 @@ The programs own their editors and documents.
 
 Rea and its Node runtime are included. Choosing software or opening its project
 detects compatible installed MCP/CLI tools and creates Hazlo's local connection
-configuration. Missing bridges or disabled APIs still need their prerequisites.
+configuration. If a supported program is missing, the chat offers to
+[install and connect it](docs/quickstart.md#install-a-program-from-the-chat) after
+your approval. Disabled APIs still need their prerequisites.
 See [automatic setup acceptance](docs/research/automatic-program-setup-2026-10-17.md).
 The [existing portable runtime checks](docs/research/automatic-installed-programs-2026-10-18.md)
 also pass all seven installed program selections with generated configs and no
@@ -25,7 +27,8 @@ review, and supplied to the AI. [Save-folder acceptance](docs/research/save-fold
 covers real native saving without a folder correction and the updated installer.
 
 Start with the [quickstart](docs/quickstart.md). Installed Codex and Claude Code
-clients are detected automatically; manual selection remains available. Real
+clients are detected automatically, and Hazlo can install either one and guide the
+sign-in when it is missing; manual selection remains available. Real
 signed-in Claude conversations and the [Codex native chat test](docs/research/codex-real-chat-2026-10-17.md)
 now pass. Image references support identification
 and reconstruction with a vision-capable connection; Rea supplies native
@@ -48,7 +51,8 @@ checks and guest installation tests retain their distinct scope. Editing and
 slicing do not establish physical manufacturing readiness.
 
 Native MCP schemas and CLI help govern execution. Repository checks refresh
-catalog/release metadata and never install programs automatically. Further
+catalog/release metadata and never install programs; installation always needs
+your approval of the exact packages. Further
 model benchmarking remains deferred; application integration is the priority.
 Developer build instructions and historical tests are in
 [apps/desktop](apps/desktop/README.md). Earlier research and exact initial

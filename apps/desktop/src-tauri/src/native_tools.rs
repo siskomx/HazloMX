@@ -177,18 +177,9 @@ fn validate_call(call: &Call) -> Result<(), String> {
         return Err("Usa un nombre del catálogo nativo.".into());
     }
     // Hardware control stays outside the software-editing permission, including routed MCP calls.
-    let hardware = |s: &str| {
-        s.to_ascii_lowercase()
-            .split(['_', '-', '.', '/', ' '])
-            .any(|word| {
-                matches!(
-                    word,
-                    "upload" | "flash" | "bootloader" | "monitor" | "serial" | "send" | "print"
-                )
-            })
-    };
+    use crate::hardware_guard::controls_device as hardware;
     if hardware(&call.tool)
-        || ["tool", "tool_name", "router", "action", "command"]
+        || ["tool", "tool_name", "toolName", "router", "action", "command"]
             .iter()
             .any(|key| {
                 call.arguments
@@ -202,6 +193,16 @@ fn validate_call(call: &Call) -> Result<(), String> {
         );
     }
     Ok(())
+}
+
+fn cli_arguments(call: &Call) -> Result<Vec<String>, String> {
+    serde_json::from_value(
+        call.arguments
+            .get("args")
+            .cloned()
+            .ok_or("Faltan los argumentos CLI.")?,
+    )
+    .map_err(|_| "Argumentos CLI no válidos.".into())
 }
 
 #[derive(Clone, Serialize)]
@@ -257,6 +258,10 @@ impl Catalog {
             .map_err(|_| "El esquema nativo no puede validarse localmente. No se envió la llamada.")?;
         if schemas.validate(&Value::Object(call.arguments.clone()), compiled).is_err() {
             return Err("Los argumentos no cumplen el esquema del programa. Revisa la propuesta antes de enviarla; no se ejecutó esta llamada.".into());
+        }
+        // Refuse device control before asking for approval; the call path checks it again.
+        if self.transport == "cli" && self.program != Program::Serial {
+            crate::hardware_guard::check_cli(self.program, &cli_arguments(call)?)?;
         }
         Ok(())
     }
@@ -851,7 +856,7 @@ impl Connection {
         }
         crate::diagnostic_cli::validate(self.program,args,cwd)?;
         let help = args == ["--help"];
-        let capture_output = matches!(self.program,Program::Tshark|Program::Usbpcap).then(||crate::diagnostic_cli::output(args,cwd)).flatten();
+        let capture_output = matches!(self.program,Program::Tshark|Program::Usbpcap).then(||crate::diagnostic_cli::output(self.program,args,cwd)).flatten();
         // Reserve new capture files atomically and deny replacement while the native tool writes.
         let mut capture_file=capture_output.as_ref().map(|path| OpenOptions::new().read(true).write(true).create_new(true)
             .share_mode(windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ|windows_sys::Win32::Storage::FileSystem::FILE_SHARE_WRITE)
@@ -933,7 +938,7 @@ impl Connection {
         Ok(result)
     }
     #[cfg(test)]
-    fn call(&self, call: &Call, cancel: Arc<AtomicBool>) -> Result<Value, String> {
+    pub(crate) fn call(&self, call: &Call, cancel: Arc<AtomicBool>) -> Result<Value, String> {
         self.call_permitted(call,cancel,None)
     }
     fn call_permitted(&self, call:&Call,cancel:Arc<AtomicBool>,permit:Option<MutexGuard<'_,()>>)->Result<Value,String>{
@@ -964,21 +969,8 @@ impl Connection {
                 if call.tool != "cli" || call.arguments.len() != 1 {
                     return Err("Usa el esquema CLI descubierto.".into());
                 }
-                let args: Vec<String> = serde_json::from_value(
-                    call.arguments
-                        .get("args")
-                        .cloned()
-                        .ok_or("Faltan los argumentos CLI.")?,
-                )
-                .map_err(|_| "Argumentos CLI no válidos.")?;
-                if args.iter().any(|arg| {
-                    matches!(
-                        arg.trim_start_matches('-'),
-                        "upload" | "burn-bootloader" | "monitor" | "send" | "print"
-                    )
-                }) {
-                    return Err("No se permite controlar dispositivos.".into());
-                }
+                let args = cli_arguments(call)?;
+                crate::hardware_guard::check_cli(self.program, &args)?;
                 self.cli_call(&args, cancel,permit)
             }
         }
@@ -1382,6 +1374,8 @@ pub(crate) mod tests {
         ))
         .is_err());
         assert!(validate_call(&call("device_flash", json!({}))).is_err());
+        assert!(validate_call(&call("execute_tool", json!({"toolName":"uploadSketch"}))).is_err());
+        assert!(validate_call(&call("get_print_settings", json!({}))).is_ok());
         assert_ne!(
             catalog.catalog_sha256,
             super::catalog(
@@ -1901,9 +1895,9 @@ pub(crate) mod tests {
         assert!(started.elapsed() < Duration::from_secs(3));
         assert!(connection.catalog(Arc::new(AtomicBool::new(false))).is_ok());
         assert_eq!(connection.call(&call("observe_native_state",json!({})),Arc::new(AtomicBool::new(false))).unwrap()["structuredContent"]["native_value"],9);
+        // Arduino CLI accepts only its own commands; hardware_guard covers those.
         for program in [
             Program::Drawing,
-            Program::Arduino,
             Program::Kicad,
             Program::Slice,
         ] {

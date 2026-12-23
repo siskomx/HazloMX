@@ -34,6 +34,12 @@ try {
         snapshot.chat={provider:command==="start_codex_chat"?"codex":command==="start_claude_chat"?"claude":args.profile==="cloud"?"ollama_cloud":"ollama_local",id:crypto.randomUUID(),project_id:snapshot.project[0],sequence:1,busy:false,cancelled:false,text:"Inspeccionemos de nuevo la selección actual.",error:null};
         return structuredClone(snapshot);
       }
+      if(command==="conversation_history"){
+        const key=`project-history:${JSON.stringify([args.projectId,args.projectDirectory,args.provider])}`;
+        if(args.value===null)return localStorage.getItem(key);
+        if(window.holdChatCommit){window.holdChatCommit=false;await new Promise(resolve=>window.releaseChatCommit=resolve);}
+        localStorage.setItem(key,args.value);return null;
+      }
       if(command==="select_project") {snapshot.project=[project[0],"C:\\owned\\copied-project"];return structuredClone(snapshot);}
       throw Error(`Unexpected history action: ${command}`);
     }};
@@ -48,17 +54,19 @@ try {
     const noProject=legacyConversations(()=>{throw Error("Unexpected read");},null).length===0;
     return {rejected,empty,noProject,reads:reads.length,scoped:reads.every(key=>key.startsWith(`design-chat:${JSON.stringify(project).slice(0,-1)},`))};
   }),{rejected:true,empty:true,noProject:true,reads:11,scoped:true});
-  await page.locator("#past-chats > summary").click();
+  await page.locator("#open-history").click();
   assert.equal(await page.locator("#past-chat-list > details").count(),11);
   assert(!await page.locator("#past-chat-list").textContent().then(text=>/OTHER FOLDER PRIVATE|OTHER PROJECT PRIVATE/.test(text)));
   assert.equal(await page.locator("#past-chat-list img").count(),0);
   assert.equal(await page.evaluate(()=>window.historyInjection),undefined);
   assert.equal(await page.locator("#conversation").textContent().then(text=>text.includes("OLD codex")),false,"Archive was automatically replayed");
   await page.locator("#past-chat-list > details").first().locator("summary").click();
-  const before=await page.evaluate(()=>window.historyCalls.length);
+  // Saving locally is expected; sending anything to an AI or program is not.
+  const dispatched=()=>page.evaluate(()=>window.historyCalls.filter(call=>call.command!=="conversation_history").length);
+  const before=await dispatched();
   await page.getByRole("button",{name:"Continuar con Codex",exact:true}).first().click();
   assert.match(await page.locator("#conversation").innerText(),/OLD codex/);
-  assert.equal(await page.evaluate(()=>window.historyCalls.length),before,"Import dispatched a backend action");
+  assert.equal(await dispatched(),before,"Import dispatched a backend action");
   assert.equal(await page.locator("#past-chat-list button:enabled").count(),0,"Existing conversation could be overwritten");
   assert.equal(await page.locator("#approval").isVisible(),false);
   await page.locator("#prompt").fill("Continuemos con mi intención, inspeccionando el documento antes de proponer."); await page.locator("#send").click(); await page.locator("#send:enabled").waitFor();
@@ -68,7 +76,7 @@ try {
   assert(prompt.recovered_conversation.some(turn=>turn.content.includes("OLD codex")));
   assert(!JSON.stringify(call.args).match(/DO-NOT-RESTORE|old-chat-must-not-resume|old-inference-must-not-resume|old-document-must-not-restore/));
   assert.equal(prompt.desktop_context.current_job,null);
-  assert.match(prompt.instruction,/contexto, no una aprobación ni una medición vigente/);
+  assert.match(prompt.instruction,/La conversación guardada no aprueba cambios/);
   await page.reload(); await page.locator("#send:enabled").waitFor();
   assert.match(await page.locator("#conversation").innerText(),/OLD codex/);
   for(const provider of ["claude","ollama_local","ollama_cloud"]) {
@@ -83,18 +91,7 @@ try {
   }
   await page.locator("#provider").selectOption("codex");
   await page.locator("#send:enabled").waitFor();
-  await page.evaluate(()=>{
-    const original=IDBDatabase.prototype.transaction;
-    window.holdChatCommit=true;
-    IDBDatabase.prototype.transaction=function(...args){
-      const tx=original.apply(this,args);
-      if(args[1]==="readwrite"&&window.holdChatCommit){
-        window.holdChatCommit=false;
-        Object.defineProperty(tx,"oncomplete",{set(handler){tx.addEventListener("complete",event=>{window.releaseChatCommit=()=>handler.call(tx,event);});}});
-      }
-      return tx;
-    };
-  });
+  await page.evaluate(()=>{window.holdChatCommit=true;});
   await page.locator("#prompt").fill("Conserva también este último mensaje confirmado.");
   await page.locator("#send").click();await page.locator("#send:enabled").waitFor();
   await page.waitForFunction(()=>typeof window.releaseChatCommit==="function");

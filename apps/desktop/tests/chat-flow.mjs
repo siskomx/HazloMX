@@ -27,6 +27,7 @@ try {
     window.__TAURI_INTERNALS__ = {transformCallback:()=>1,unregisterCallback:()=>{},invoke:async command=>{
       window.initialCalls.push(command);
       if(command==="detect_clients") { snapshot.codex={version:"0.159.2"}; snapshot.claude={version:"2.1.302"}; }
+      if(command==="program_offer")return null;
       if(!["get_snapshot","detect_clients"].includes(command)) throw Error("Initial chat dispatched an unexpected command");
       return structuredClone(snapshot);
     }};
@@ -36,7 +37,7 @@ try {
     await initialPage.locator("#open-project:enabled").waitFor({state:"attached"});
     await checkInitialChat(initialPage,await initialPage.evaluate(()=>window.__TAURI_INTERNALS__.invoke("get_snapshot")));
     assert.equal((await initialPage.evaluate(()=>window.initialCalls)).filter(command=>command==="detect_clients").length,1,"Discover clients once on startup without authentication");
-    assert((await initialPage.evaluate(()=>window.initialCalls)).every(command=>(command==="get_snapshot" || command==="detect_clients")));
+    assert((await initialPage.evaluate(()=>window.initialCalls)).every(command=>["get_snapshot","detect_clients","program_offer"].includes(command)));
   }
   await initialPage.close();
   const page = await browser.newPage({ viewport: { width: 1200, height: 1000 } });
@@ -54,11 +55,15 @@ try {
       window.calls.push({ command, args });
       if ((command === "get_snapshot" || command === "detect_clients")) return copy();
       if (command === "connect_native_tools") {args.events.onmessage(crypto.randomUUID());if(args.automatic&&!window.autoNativeInstalled&&!window.preparedPrograms?.includes(args.program)) throw "No se encontraron herramientas compatibles instaladas.";snapshot.program_route=null;return {connection_id:"native-connection",catalog_sha256:"d".repeat(64),transport:args.mcp ? "mcp" : "cli",tools:[{name:"program_owned_tool"},{name:"observe_native_state"}]};}
-      if (command === "prepare_diagnostic_tool") {
+      if (command === "program_offer") {
+        const missing=!window.preparedPrograms?.includes(args.program),installer=args.program!=="serial";
+        return ["tshark","usbpcap","serial"].includes(args.program) ? {program:args.program,name:args.program,installed:!missing,items:missing?[{name:args.program,license:"GPL",source:"example.org",bytes:2e6,installer}]:[],download_bytes:2e6,disk_bytes:0,folder:"C:\\owned\\apps",note:null,can_open:false,open_required:false,removable:false} : null;
+      }
+      if (command === "install_program") {
         args.events.onmessage(crypto.randomUUID());
-        if(window.prepareCancelled) throw "Preparación detenida.";
+        if(window.prepareCancelled) throw "Instalación detenida.";
         if(args.program==="serial") window.preparedPrograms=[...(window.preparedPrograms??[]),args.program];
-        return args.program==="serial" ? "pySerial preparado en entorno privado." : "Instalador oficial verificado abierto; completa sus opciones.";
+        return args.program!=="serial";
       }
       if (command === "disconnect_native_tools") {snapshot.program_route=null;return;}
       if (command === "install_agent_companion") {
@@ -223,7 +228,7 @@ try {
     assert.equal(JSON.parse(reconnected.args.prompt).desktop_context.native_tools.connection_id,"native-connection");
     assert.equal(JSON.parse(reconnected.args.prompt).desktop_context.document_scope,"device_diagnostics");
     await page.evaluate(()=>{window.autoNativeInstalled=false;});
-    assert.equal(await page.evaluate(()=>window.calls.filter(call=>call.command==="prepare_diagnostic_tool").length),0);
+    assert.equal(await page.evaluate(()=>window.calls.filter(call=>call.command==="install_program").length),0);
     assert.equal(await page.evaluate(() => window.approvals), 0);
     await page.locator("#setup").click();
   }
@@ -401,8 +406,8 @@ try {
   assert.equal(await page.locator("#change-summary img").count(), 0);
   assert.match(await page.locator("#change-details").textContent(), /"command": "move"/);
   assert.match(await page.locator("#change-details").textContent(), /"current_entities"/);
-  assert.match(await page.locator("#change-facts").innerText(), /Unidades del dibujo: milímetros/);
-  assert.match(await page.locator("#change-facts").innerText(), /1\. Mover elementos/);
+  assert.match(await page.locator("#change-facts").textContent(), /Unidades del dibujo: milímetros/);
+  assert.match(await page.locator("#change-facts").textContent(), /1\. Mover elementos/);
   assert.equal(await page.locator("#change-facts img").count(), 0);
   assert.equal(await page.locator("#approval input, #approval textarea").count(), 0);
   assert.equal(await page.evaluate(() => window.approvals), 1, "A native tool plan was automatically approved");
@@ -445,7 +450,7 @@ try {
       await page.locator("#new-chat").click();
       const job = { schema_version: 1, job_id: `${provider}-${index}`, ...fields };
       await page.evaluate(input => window.setCompletedJob(input), job);
-      await page.locator("#select-client").click(); await page.locator("#send:enabled").waitFor();
+      await page.locator("#client-advanced").evaluate(node=>{node.open=true;}); await page.locator("#select-client").click(); await page.locator("#send:enabled").waitFor();
       await page.locator("#program").selectOption(program);
       await send("Lee el resultado verificado de este programa.");
       const lastContext = () => page.evaluate(() => JSON.parse(window.calls.filter(call => call.command === "start_codex_chat" || call.command === "start_claude_chat").at(-1).args.prompt).desktop_context);
@@ -471,7 +476,7 @@ try {
         await send("Este es otro documento; empieza inspeccionándolo.");
         assert.equal((await lastContext()).current_job, null, `${provider}: replaced ${program} source retained old result`);
         await page.evaluate(input => window.setCompletedJob(input), { ...job, job_id: `${job.job_id}-new` });
-        await page.locator("#select-client").click(); await page.locator("#send:enabled").waitFor();
+        await page.locator("#client-advanced").evaluate(node=>{node.open=true;}); await page.locator("#select-client").click(); await page.locator("#send:enabled").waitFor();
         await send("Consulta el nuevo resultado verificado.");
         assert.deepEqual((await lastContext()).current_job, { id: `${job.job_id}-new`, phase: "completed" });
       }
@@ -538,9 +543,9 @@ try {
       await page.evaluate(input => window.setPendingJob(input),{schema_version:1,job_id:jobId,...fields});
       await page.locator("#program-actions button").filter({hasNotText:/Detectar y conectar|Conectar MCP nativo|Usar herramientas de la CLI/}).first().click();
       await page.locator("#approve:enabled").waitFor();
-      assert.match(await page.locator("#change-facts").innerText(),/El resultado se guarda en el proyecto/);
-      assert(!/undefined|NaN/.test(await page.locator("#change-facts").innerText()));
-      if(program==="slice") assert.match(await page.locator("#change-facts").innerText(),/Cama seleccionada: High Temp Plate/);
+      assert.match(await page.locator("#change-facts").textContent(),/El resultado se guarda en el proyecto/);
+      assert(!/undefined|NaN/.test(await page.locator("#change-facts").textContent()));
+      if(program==="slice") assert.match(await page.locator("#change-facts").textContent(),/Cama seleccionada: High Temp Plate/);
       assert.match(await page.locator("#approve").innerText(),/pedir revisión/);
       const before = (await chatCalls()).length;
       await page.locator("#prompt").fill("Mi siguiente pregunta todavía es un borrador.");
@@ -679,7 +684,7 @@ try {
     await page.evaluate(()=>window.setPendingJob({schema_version:1,live_cad_version:1,job_id:crypto.randomUUID(),document_name:"Enclosure",document_token:"11111111-1111-4111-8111-111111111111",state_sha256:"a".repeat(64),description:"Haz la carcasa más larga",before:[{name:"InternalBox",label:"Carcasa",type:"Part::Box",properties:{Length:"25.4 mm"}}],operations:[{action:"edit_object",obj_name:"InternalBox",obj_properties:{Length:30.4}}]}));
     await page.locator("#program-actions button").filter({hasNotText:/Detectar y conectar|Conectar MCP nativo|Usar herramientas de la CLI/}).first().click();
     await page.locator("#approve:enabled").waitFor();
-    const facts=await page.locator("#change-facts").innerText();
+    const facts=await page.locator("#change-facts").textContent();
     assert.match(facts,/Carcasa[\s\S]*25.4 mm → 30.4 mm/);
     assert.match(facts,/No se guarda ni exporta el modelo/);
     assert(!facts.includes("InternalBox")&&!facts.includes("archivos originales se conservan"));
@@ -700,7 +705,7 @@ try {
     await page.evaluate(()=>window.setPendingJob({schema_version:1,live_cad_version:1,job_id:crypto.randomUUID(),document_name:"Enclosure",document_token:"11111111-1111-4111-8111-111111111111",state_sha256:"a".repeat(64),description:"Guarda la carcasa terminada",before:[],operations:[{action:"save_as"}]}));
     await page.locator("#program-actions button").filter({hasNotText:/Detectar y conectar|Conectar MCP nativo|Usar herramientas de la CLI/}).first().click();
     await page.locator("#approve:enabled").waitFor();
-    const facts=await page.locator("#change-facts").innerText();
+    const facts=await page.locator("#change-facts").textContent();
     assert.match(facts,/FreeCAD abrirá Guardar como/);
     assert.match(facts,/Guardar no es una edición de geometría/);
     assert(!facts.includes("No se guarda ni exporta"));
@@ -717,7 +722,7 @@ try {
     await page.evaluate(()=>window.setPendingJob({schema_version:1,live_cad_version:1,job_id:crypto.randomUUID(),document_name:"Enclosure",document_token:"11111111-1111-4111-8111-111111111111",state_sha256:"a".repeat(64),description:"Exporta la carcasa a STEP",before:[{name:"InternalBox",label:"Carcasa",properties:{}}],operations:[{action:"export_step",obj_name:"InternalBox"}]}));
     await page.locator("#program-actions button").filter({hasNotText:/Detectar y conectar|Conectar MCP nativo|Usar herramientas de la CLI/}).first().click();
     await page.locator("#approve:enabled").waitFor();
-    const facts=await page.locator("#change-facts").innerText();
+    const facts=await page.locator("#change-facts").textContent();
     assert.match(facts,/Exportar la pieza abierta a STEP/);
     assert.match(await page.locator("#document-scope").textContent(),/exportar una pieza a STEP/);
     assert(!(await page.locator("#document-scope").textContent()).includes("exportar en vivo sigue pendiente"));
@@ -743,7 +748,7 @@ try {
       movement:{uuid:"1390739f-0b91-4d50-b8ae-92acd725ec51",reference:"R1",expected_x_mm:25.4,expected_y_mm:0,x_mm:50.8,y_mm:0}}));
     await page.locator("#program-actions button").filter({hasNotText:/Detectar y conectar|Conectar MCP nativo|Usar herramientas de la CLI/}).first().click();
     await page.locator("#approve:enabled").waitFor();
-    const facts=await page.locator("#change-facts").innerText();
+    const facts=await page.locator("#change-facts").textContent();
     assert.match(facts,/10k \(R1\)[\s\S]*horizontal 1, vertical 0 pulgadas → horizontal 2, vertical 0 pulgadas/);
     assert.match(facts,/archivo todavía no se guardará/);
     assert(!facts.includes("1390739f"));
@@ -781,7 +786,7 @@ try {
       source:"// unsaved note\nvoid loop() { delay(500); }\n"}));
     await page.locator("#program-actions button").filter({hasNotText:/Detectar y conectar|Conectar MCP nativo|Usar herramientas de la CLI/}).first().click();
     await page.locator("#approve:enabled").waitFor();
-    const facts=await page.locator("#change-facts").innerText();
+    const facts=await page.locator("#change-facts").textContent();
     assert.match(facts,/sketch abierto de Arduino Agent/);
     assert.match(facts,/cambios sin guardar/);
     assert(!facts.includes("Guardar una copia") && !facts.includes("archivos originales se conservan"));
@@ -801,7 +806,7 @@ try {
           state_sha256:"b".repeat(64),source,eol:1,dirty:true,source_is_untrusted_data:true},source});
     });
     await page.locator("#program-actions button").filter({hasNotText:/Detectar y conectar|Conectar MCP nativo|Usar herramientas de la CLI/}).first().click();await page.locator("#approve:enabled").waitFor();
-    const savingFacts=await page.locator("#change-facts").innerText();
+    const savingFacts=await page.locator("#change-facts").textContent();
     assert.match(savingFacts,/Guardar el sketch abierto/);assert.match(savingFacts,/Guardar no se deshace/);
     assert.match(await page.locator("#change-details").textContent(),/Código actual que guardará Arduino Agent/);
     const beforeSaving=(await chatCalls()).length;
@@ -819,7 +824,7 @@ try {
       operations:[{action:"edit_object",obj_name:"InternalCone",obj_properties:{Radius1:"0.5 in",Radius2:"0.25 in"}}]}));
     await page.locator("#program-actions button").filter({hasNotText:/Detectar y conectar|Conectar MCP nativo|Usar herramientas de la CLI/}).first().click();
     await page.locator("#approve:enabled").waitFor();
-    const facts=await page.locator("#change-facts").innerText();
+    const facts=await page.locator("#change-facts").textContent();
     assert.match(facts,/diámetro del círculo de la base: 20 mm → 1 in/);
     assert.match(facts,/diámetro del círculo del otro extremo: 10 mm → 0.5 in/);
     assert.match(facts,/Diámetro significa ancho completo/);
@@ -840,7 +845,7 @@ try {
         state_sha256:"c".repeat(64),source_is_untrusted_data:true,components:[]}}));
     await page.locator("#program-actions button").filter({hasNotText:/Detectar y conectar|Conectar MCP nativo|Usar herramientas de la CLI/}).first().click();
     await page.locator("#approve:enabled").waitFor();
-    const facts=await page.locator("#change-facts").innerText();
+    const facts=await page.locator("#change-facts").textContent();
     assert.match(facts,/Exportar una copia editable/);
     assert.match(facts,/No se guarda ni se cambia el documento abierto/);
     assert(!facts.includes("Mover un componente"));
@@ -875,7 +880,7 @@ try {
       operation:{action:"move_circle",handle:"100",delta:[0.1,0]}}));
     await page.getByRole("button",{name:"Elegir CADCraft CLI para copias…",exact:true}).click();
     await page.locator("#approve:enabled").waitFor();
-    const facts=await page.locator("#change-facts").innerText();
+    const facts=await page.locator("#change-facts").textContent();
     assert.match(facts,/dibujo abierto en CADCraft/);
     assert.match(facts,/0[.,]1 pulgadas en horizontal/);
     assert.match(facts,/No se guarda ni exporta/);
@@ -896,7 +901,7 @@ try {
       operation:{action:"export_dxf"}}));
     await page.getByRole("button",{name:"Elegir CADCraft CLI para copias…",exact:true}).click();
     await page.locator("#approve:enabled").waitFor();
-    assert.match(await page.locator("#change-facts").innerText(),/copia del dibujo abierto de CADCraft a DXF[\s\S]*sin guardar[\s\S]*no cambia de nombre/);
+    assert.match(await page.locator("#change-facts").textContent(),/copia del dibujo abierto de CADCraft a DXF[\s\S]*sin guardar[\s\S]*no cambia de nombre/);
     const exportCount=(await chatCalls()).length;
     await page.locator("#approve").click();await page.locator("#send:enabled").waitFor();
     assert.equal((await chatCalls()).length,exportCount+1);
@@ -935,9 +940,9 @@ try {
         catalog_sha256:"d".repeat(64),description:"Cambiar con la herramienta propia <img src=x>",calls:["tshark","usbpcap","serial"].includes(program) ? [] : [{tool:"program_owned_tool",arguments:{new_parameter:"0.1 in"}}],
         readback:{tool:"observe_native_state",arguments:{}},guard:{call:{tool:"observe_native_state",arguments:{}},result_sha256:"e".repeat(64)}});
       if(["rea","tshark","usbpcap","serial"].includes(program)) await send("Muestra la propuesta pendiente."); else await page.locator("#program-actions button").filter({hasNotText:/Detectar y conectar|Conectar MCP nativo|Desconectar herramientas|Actualizar herramientas|Usar herramientas de la CLI/}).first().click();
-      await page.locator("#approve:enabled").waitFor();assert.match(await page.locator("#change-facts").innerText(),/herramientas nativas[\s\S]*no son una certificación independiente/);
+      await page.locator("#approve:enabled").waitFor();assert.match(await page.locator("#change-facts").textContent(),/herramientas nativas[\s\S]*no son una certificación independiente/);
       assert.equal(await page.locator("#change-facts img").count(),0);
-      assert((await page.locator("#change-facts").innerText()).includes("Carpeta del proyecto de Hazlo: C:\\owned\\other-folder"));
+      assert((await page.locator("#change-facts").textContent()).includes("Carpeta del proyecto de Hazlo: C:\\owned\\other-folder"));
       const before=(await chatCalls()).length;await page.locator("#approve").click();await page.locator("#send:enabled").waitFor();
       assert.equal((await chatCalls()).length,before+1);
       assert.match(JSON.parse((await chatCalls()).at(-1).args.prompt).user_request,/sin afirmar verificación independiente/);
@@ -977,12 +982,12 @@ try {
   for(const program of ["tshark","usbpcap","serial"]) {
     await page.locator("#program").selectOption(program);await page.locator("#send:enabled").waitFor();
     await page.evaluate(()=>{window.prepareCancelled=true;});
-    await page.locator("#program-actions button").filter({hasText:/Descargar/}).click();await page.locator("#send:enabled").waitFor();
-    assert.match(await page.locator("#error").innerText(),/Preparación detenida/);
+    await page.locator("#approve-install:enabled").click();await page.locator("#send:enabled").waitFor();
+    assert.match(await page.locator("#error").innerText(),/Instalación detenida/);
     assert.equal(await page.getByRole("button",{name:"Desconectar herramientas nativas",exact:true}).count(),0);
     await page.evaluate(()=>{window.prepareCancelled=false;});
-    await page.locator("#program-actions button").filter({hasText:/Descargar/}).click();await page.locator("#send:enabled").waitFor();
-    const prepared=await page.evaluate(()=>window.calls.filter(c=>c.command==="prepare_diagnostic_tool").at(-1));
+    await page.locator("#approve-install:enabled").click();await page.locator("#send:enabled").waitFor();
+    const prepared=await page.evaluate(()=>window.calls.filter(c=>c.command==="install_program").at(-1));
     assert.equal(prepared.args.program,program);
     if(program!=="serial") {
       assert.equal(await page.getByRole("button",{name:"Desconectar herramientas nativas",exact:true}).count(),0,"Downloading installer claimed a connection");

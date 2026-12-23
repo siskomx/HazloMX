@@ -1,0 +1,156 @@
+# Runs every check that needs no installed CAD program, AI account or Windows Sandbox.
+# Rust tests marked #[ignore] need those and stay manual.
+name: Windows
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  rust:
+    name: Rust tests
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: rust-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+      - run: rustc -vV
+      - run: cargo test --workspace --locked --no-fail-fast
+
+  desktop:
+    name: Desktop app
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+          architecture: x64
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: desktop-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'apps/desktop/src-tauri/resources/kicad/live.py', 'tests/kicad/build_worker.py', 'tests/kicad/*requirements.txt', 'apps/desktop/runtime/rea/package-lock.json') }}
+      - run: npm ci --prefix apps/desktop
+      - name: Type-check and build the interface
+        run: npm run build --prefix apps/desktop
+      - name: Build the native KiCad worker
+        run: python tests/kicad/build_worker.py
+      # Tauri refuses to build unless every bundled resource exists.
+      - name: Prepare the bundled Rea runtime
+        run: python tests/build_rea_runtime.py
+      - name: Build the bundled tools helper
+        run: cargo build --locked -p hazlomexa --release --bin hazlomexa-tools
+      - name: Test the desktop binary
+        run: cargo test --locked -p hazlomexa --features desktop,custom-protocol --bin hazlomexa
+      - name: Build the debug app
+        run: cargo build --locked -p hazlomexa --features desktop,custom-protocol --bin hazlomexa
+      - name: Check window permissions in WebView2
+        run: node apps/desktop/tests/native-permissions.mjs target/debug/hazlomexa.exe
+
+  interface:
+    name: Interface (${{ matrix.name }})
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: chat flow
+            suites: chat-flow
+          - name: other suites
+            suites: chat-layout task-chat chat-history chat-storage chat-context image-reference proposal-review question-answers design
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - run: npm ci --prefix apps/desktop
+      - name: Run suites in Edge
+        env:
+          SUITES: ${{ matrix.suites }}
+        run: |
+          New-Item -ItemType Directory -Force target | Out-Null
+          $failed = @()
+          foreach ($suite in $env:SUITES.Split(' ')) {
+            Write-Host "::group::$suite"
+            node "apps/desktop/tests/$suite.mjs"
+            if ($LASTEXITCODE -ne 0) { $failed += $suite }
+            Write-Host "::endgroup::"
+          }
+          if ($failed) { Write-Host "::error::Failed: $($failed -join ', ')"; exit 1 }
+
+  # An unsigned build for people to try. It exists only when every other check passed.
+  installer:
+    name: Test installer
+    needs: [rust, desktop, interface]
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+          architecture: x64
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cargo/registry
+          key: installer-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+      - run: npm ci --prefix apps/desktop
+      - name: Build the installer
+        run: npm run package --prefix apps/desktop
+      - name: Install, start, update and uninstall
+        run: |
+          $installer = @(Get-ChildItem target/release/bundle/nsis/*-setup.exe)
+          if ($installer.Count -ne 1) { throw "Expected one installer, found $($installer.Count)" }
+          $project = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/installer-project"
+          '{}' | Set-Content "$project/hazlomx.json"
+          python apps/desktop/tests/installer-smoke.py $installer[0].FullName $project.FullName
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Get-FileHash $installer[0].FullName | Format-List
+      - uses: actions/upload-artifact@v7
+        with:
+          name: hazlo-mexa-test-installer
+          path: target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+          retention-days: 14
