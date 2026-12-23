@@ -224,9 +224,15 @@ impl Job {
         const CAPACITY:usize=1024;
         let header=size_of::<JOBOBJECT_BASIC_PROCESS_ID_LIST>()/size_of::<usize>()-1;
         let mut buffer=vec![0usize;header+CAPACITY];let list=buffer.as_mut_ptr().cast::<JOBOBJECT_BASIC_PROCESS_ID_LIST>();
+        let mut attempt=0;
+        let count=loop{
         if unsafe{QueryInformationJobObject(self.0.as_raw_handle(),JobObjectBasicProcessIdList,list.cast(),std::mem::size_of_val(buffer.as_slice()) as u32,null_mut())}==0{return Err(io::Error::last_os_error());}
-        let count=unsafe{(*list).NumberOfProcessIdsInList} as usize;
-        if count>CAPACITY || unsafe{(*list).NumberOfAssignedProcesses} as usize!=count{return Err(io::Error::other("Owned job member limit exceeded"));}
+        let (count,assigned)=unsafe{((*list).NumberOfProcessIdsInList as usize,(*list).NumberOfAssignedProcesses as usize)};
+        if count>CAPACITY || assigned>CAPACITY{return Err(io::Error::other("Owned job member limit exceeded"));}
+        // The two totals can disagree while a member is exiting; a full list is never truncated below capacity.
+        if assigned==count || attempt==20{break count;}
+        attempt+=1;thread::sleep(Duration::from_millis(5));
+        };
         // The native count is bounded by the allocated variable-length array above.
         let ids=unsafe{std::slice::from_raw_parts(std::ptr::addr_of!((*list).ProcessIdList).cast::<usize>(),count)};
         for &pid in ids{
