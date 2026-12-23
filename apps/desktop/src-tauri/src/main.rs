@@ -192,21 +192,53 @@ fn disconnect_native_tools(state:State<AppState>)->Result<(),String> {
     state.tools.disconnect_native_tools()
 }
 
+fn data_folder(app:&tauri::AppHandle)->Result<PathBuf,String> {
+    app.path().app_local_data_dir().map_err(|_|"No se encontró la carpeta local de Hazlo.".into())
+}
+/// Describes what is missing and where it comes from. Contacts nobody.
 #[tauri::command]
-async fn prepare_diagnostic_tool(app:tauri::AppHandle,state:State<'_,AppState>,program:hazlomexa::host_tools::Program,events:Channel<Uuid>)->Result<String,String> {
+async fn program_offer(state:State<'_,AppState>,program:hazlomexa::host_tools::Program)->Result<Option<hazlomexa::program_setup::Offer>,String> {
+    let tools=state.tools.clone();
+    tauri::async_runtime::spawn_blocking(move||tools.installation_offer(program)).await.map_err(|_|"No se pudo comprobar la instalación.")?
+}
+/// Runs only from the person's button. Returns true when a publisher's installer was opened for them.
+#[tauri::command]
+async fn install_program(app:tauri::AppHandle,state:State<'_,AppState>,program:hazlomexa::host_tools::Program,events:Channel<Uuid>,progress:Channel<hazlomexa::program_setup::Progress>)->Result<bool,String> {
+    use hazlomexa::program_setup::{self,Outcome};
     let inspection=source_inspection(&state)?;
-    events.send(inspection.id).map_err(|_|"La preparación perdió su conversación.")?;
-    let data=app.path().app_local_data_dir().map_err(|_|"No se encontró la carpeta local de Hazlo.")?;
-    let installer=hazlomexa::diagnostic_downloads::prepare(program,&data,inspection.cancelled.clone()).await?;
-    if inspection.cancelled.load(std::sync::atomic::Ordering::SeqCst) { return Err("Preparación detenida.".into()); }
-    if let Some(path)=installer {
-        use std::os::windows::ffi::OsStrExt;
-        let file:Vec<u16>=path.as_os_str().encode_wide().chain([0]).collect();
-        let verb:Vec<u16>="open".encode_utf16().chain([0]).collect();
-        let result=unsafe {windows_sys::Win32::UI::Shell::ShellExecuteW(std::ptr::null_mut(),verb.as_ptr(),file.as_ptr(),std::ptr::null(),std::ptr::null(),1)} as isize;
-        if result<=32 { return Err("El instalador está descargado y verificado, pero Windows no pudo abrirlo. Vuelve a pulsar Descargar para reintentarlo.".into()); }
-        Ok("Se abrió el instalador oficial verificado. Completa sus opciones y permisos; después pulsa Detectar y conectar automáticamente. Puede requerir un reinicio. Hazlo no instaló controladores en silencio.".into())
-    } else { Ok("pySerial está preparado en un entorno privado de Hazlo. Pulsa Detectar y conectar automáticamente.".into()) }
+    events.send(inspection.id).map_err(|_|"La instalación perdió su conversación.")?;
+    let data=data_folder(&app)?;
+    let present=|executable:&str|hazlomexa::native_setup::present(program,&data,executable);
+    let outcome=program_setup::install(program,&data,&present,inspection.cancelled.clone(),Arc::new(move|step|{let _=progress.send(step);})).await?;
+    if program==hazlomexa::host_tools::Program::Freecad && !state.freecad.lock().map_err(|e|e.to_string())?.is_file() {
+        if let Some(reader)=installed_freecad(&data) {
+            state.workflow.set_executable(reader.clone())?;
+            *state.freecad.lock().map_err(|e|e.to_string())?=reader;
+        }
+    }
+    if inspection.cancelled.load(std::sync::atomic::Ordering::SeqCst) { return Err("Instalación detenida.".into()); }
+    let Outcome::Open(path)=outcome else {return Ok(false)};
+    use std::os::windows::ffi::OsStrExt;
+    let file:Vec<u16>=path.as_os_str().encode_wide().chain([0]).collect();
+    let verb:Vec<u16>="open".encode_utf16().chain([0]).collect();
+    let result=unsafe {windows_sys::Win32::UI::Shell::ShellExecuteW(std::ptr::null_mut(),verb.as_ptr(),file.as_ptr(),std::ptr::null(),std::ptr::null(),1)} as isize;
+    if result<=32 { return Err("El instalador está descargado y verificado, pero Windows no pudo abrirlo. Vuelve a intentarlo.".into()); }
+    Ok(true)
+}
+#[tauri::command]
+fn open_program(app:tauri::AppHandle,program:hazlomexa::host_tools::Program)->Result<(),String> {
+    hazlomexa::program_setup::open(program,&data_folder(&app)?)
+}
+#[tauri::command]
+async fn remove_program(app:tauri::AppHandle,state:State<'_,AppState>,program:hazlomexa::host_tools::Program)->Result<(),String> {
+    let _inspection=source_inspection(&state)?;
+    // A connected server keeps its own files open.
+    state.tools.disconnect_native_tools()?;
+    let data=data_folder(&app)?;
+    tauri::async_runtime::spawn_blocking(move||hazlomexa::program_setup::remove(program,&data)).await.map_err(|_|"No se pudo quitar la copia.")?
+}
+fn installed_freecad(data:&std::path::Path)->Option<PathBuf> {
+    hazlomexa::program_setup::folders(hazlomexa::host_tools::Program::Freecad,data).into_iter().map(|folder|folder.join("FreeCADCmd.exe")).find(|path|path.is_file())
 }
 
 #[tauri::command]
@@ -1109,15 +1141,32 @@ fn open_artifact(
     Ok(None)
 }
 
+#[cfg(debug_assertions)]
+const WEBVIEW_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
+/// Recent WebView2 versions ignore the debugging port in their environment variable, so debug tests pass it here.
+#[cfg(debug_assertions)]
+fn smoke_browser_args() -> Option<String> {
+    std::env::var_os("HAZLOMEXA_SMOKE_PROJECT")?;
+    let port: u16 = std::env::var("HAZLOMEXA_SMOKE_DEBUG_PORT").ok()?.parse().ok()?;
+    Some(format!("{WEBVIEW_ARGS} --remote-debugging-port={port}"))
+}
+
 fn main() {
     if let Some(code) = hazlomexa::konnect::movement_validator_cli() {
         std::process::exit(code);
+    }
+    #[cfg_attr(not(debug_assertions), allow(unused_mut))]
+    let mut context = tauri::generate_context!();
+    #[cfg(debug_assertions)]
+    if let Some(arguments) = smoke_browser_args() {
+        for window in &mut context.config_mut().app.windows { window.additional_browser_args = Some(arguments.clone()); }
     }
     tauri::Builder::default().plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let data = app.path().app_local_data_dir()?;
             let local = PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA missing")?);
             let freecad = std::env::var_os("HAZLOMEXA_FREECAD_CMD").map(PathBuf::from).unwrap_or_else(|| local.join("HazloMexa/runtimes/FreeCAD-1.1.4/FreeCAD_1.1.4-Windows-x86_64-py311/FreeCADCmd.exe"));
+            let freecad = if freecad.is_file() { freecad } else { installed_freecad(&data).unwrap_or(freecad) };
             let workflow = Arc::new(Workflow::new(freecad.clone(), data.join("freecad-profiles"))?);
             let saved_workspace=data.join("workspaces/default");
             if saved_workspace.join("hazlomx.json").exists() {workflow.select_project(Project::open(&saved_workspace)?)?;}
@@ -1141,7 +1190,8 @@ fn main() {
             #[cfg(debug_assertions)]
             if smoke_project.is_some() {
                 tauri::WebviewWindowBuilder::new(app, "unprivileged", tauri::WebviewUrl::App("index.html".into()))
-                    .title("Unprivileged IPC smoke test").visible(false).build()?;
+                    .title("Unprivileged IPC smoke test").visible(false)
+                    .additional_browser_args(&smoke_browser_args().unwrap_or_else(||WEBVIEW_ARGS.into())).build()?;
             }
             Ok(())
         })
@@ -1151,8 +1201,8 @@ fn main() {
                 window.app_handle().exit(0);
             }
         })
-        .invoke_handler(tauri::generate_handler![get_snapshot, task_action, correct_chat, ensure_task_workspace, prepare_diagnostic_tool, conversation_history, detect_clients, connect_native_tools, disconnect_native_tools, cancel_source_inspection, discover_cad_document, discover_slice, discover_live_drawing, discover_live_pcb, discover_pcb, desktop_codex::answer_codex_question, desktop_codex::select_codex, desktop_codex::connect_codex, desktop_codex::cancel_codex_login, desktop_codex::open_codex_login, desktop_codex::start_codex_chat, select_claude, start_claude_chat, desktop_ollama::start_ollama_chat, cancel_chat, discover_schematic, select_konnect, select_orca, select_project, select_freecad, select_arduino, select_cadcraft, discover_drawing, select_kicad, install_agent_companion, connect_agent, select_agent_sketch, approve_operation, cancel_job, open_artifact])
-        .run(tauri::generate_context!()).expect("Hazlo Mexa desktop could not start");
+        .invoke_handler(tauri::generate_handler![get_snapshot, task_action, correct_chat, ensure_task_workspace, program_offer, install_program, open_program, remove_program, conversation_history, detect_clients, connect_native_tools, disconnect_native_tools, cancel_source_inspection, discover_cad_document, discover_slice, discover_live_drawing, discover_live_pcb, discover_pcb, desktop_codex::answer_codex_question, desktop_codex::select_codex, desktop_codex::connect_codex, desktop_codex::cancel_codex_login, desktop_codex::open_codex_login, desktop_codex::start_codex_chat, select_claude, start_claude_chat, desktop_ollama::start_ollama_chat, cancel_chat, discover_schematic, select_konnect, select_orca, select_project, select_freecad, select_arduino, select_cadcraft, discover_drawing, select_kicad, install_agent_companion, connect_agent, select_agent_sketch, approve_operation, cancel_job, open_artifact])
+        .run(context).expect("Hazlo Mexa desktop could not start");
 }
 
 #[cfg(test)]

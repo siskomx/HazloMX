@@ -1,0 +1,82 @@
+# Installs the real programs that Hazlo offers and connects to them, exactly as the app does.
+# It downloads large packages from their publishers, so it runs only when that code or list changes.
+name: Program installs
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/program-installs.yml
+      - apps/desktop/src-tauri/resources/programs/**
+      - apps/desktop/src-tauri/src/program_setup.rs
+      - apps/desktop/src-tauri/src/native_setup.rs
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: program-installs-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  build:
+    name: Build the install test
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cargo/registry
+          key: installs-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+      - name: Build
+        run: |
+          cargo test --release --locked -p hazlomexa --lib --no-run
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          cargo build --release --locked -p hazlomexa --bin hazlomexa-tools
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item (Get-ChildItem target/release/deps/hazlomexa-*.exe | Sort-Object LastWriteTime | Where-Object { $_.Name -notlike '*tools*' } | Select-Object -Last 1) out/install-test.exe
+          Copy-Item target/release/hazlomexa-tools.exe out/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: install-test
+          path: out
+          retention-days: 1
+
+  install:
+    name: Install and connect (${{ matrix.programs }})
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        programs: ['freecad', 'drawing,arduino,serial', 'slice', 'agent', 'kicad']
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: install-test
+          path: out
+      # A person completes this publisher's installer; here it runs unattended.
+      - name: Install KiCad
+        if: matrix.programs == 'kicad'
+        run: |
+          $package = (Get-Content apps/desktop/src-tauri/resources/programs/catalog.json -Raw | ConvertFrom-Json).programs.kicad.packages.files | Where-Object format -eq 'installer'
+          curl.exe -sSfL -o kicad.exe $package.urls[0]
+          if ((Get-FileHash kicad.exe).Hash -ne $package.sha256) { throw 'Unexpected installer' }
+          Start-Process ./kicad.exe -ArgumentList '/S','/allusers' -Wait
+      - name: Install and connect
+        env:
+          HAZLOMEXA_INSTALL_TEST: ${{ matrix.programs }}
+          HAZLOMEXA_NATIVE_CONSOLE_HELPER: ${{ github.workspace }}\out\hazlomexa-tools.exe
+        run: ./out/install-test.exe --ignored --nocapture --exact host_tools::tests::installed_programs_connect

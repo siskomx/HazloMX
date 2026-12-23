@@ -29,6 +29,9 @@ choosing one only writes the message, so you can edit it before sending.
    If a bridge is missing or an API is disabled, follow the connection message;
    manual selection remains available. Orca Remote API must be enabled by you
    with LAN access off. CLI fallback is a file workflow, not live editing.
+
+   If the program is not installed, Hazlo offers it in the chat; see
+   [Install a program from the chat](#install-a-program-from-the-chat).
 5. Review the proposed operation and save destination, then approve it. The card
    above the message box shows what changes, the exact action, where it is saved,
    whether you can undo it, and a preview for sketches, simple drawings, component
@@ -46,6 +49,25 @@ require additional reviewed queries. **Actualizar herramientas y versiones**
 refreshes discovery and release information; it does not install software.
 Connection-triggered release checks are cached for 24 hours. Installed schemas,
 not repository release announcements, determine the available operations.
+
+## Install a program from the chat
+
+When your request needs a program that is missing, a card above the message box
+lists what Hazlo would download, from whom, its size, license and folder. Nothing
+is downloaded until you press **Instalar y conectar**. Hazlo then checks every
+file against a recorded hash, connects the program and continues your request.
+**Detener instalación** stops it without changing any program.
+
+- FreeCAD (with CADPilot), CADCraft, Arduino CLI, Arduino Agent, OrcaSlicer,
+  pySerial and Konnect are private copies in Hazlo's own folder. They need no
+  administrator permission and leave other installations alone. FreeCAD also
+  keeps separate settings. **Conexiones** can open or remove each copy; removing
+  it keeps your projects.
+- KiCad, Wireshark/TShark and USBPcap use their publisher's installer. Hazlo
+  opens it, you choose its options, then press **Ya terminé, conectar**.
+
+The AI can only name a program from this list. It cannot install one, choose an
+address or approve the card. Installed copies stay at the version Hazlo tested.
 
 **Runtime differences:** FreeCAD/CADPilot, selected patched CADCraft, Arduino
 Agent and KiCad PCB have live-editing evidence. Arduino CLI compilation is a

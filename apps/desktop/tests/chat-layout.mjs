@@ -143,6 +143,73 @@ try {
   assert.equal(await page.locator("#cancel-running").isVisible(), false);
   assert.match(await page.locator("#undo-status").innerText(), /Deshacer en Arduino Agent/);
 
+  // A missing program is offered in the chat: what, from whom, how big and where. Only the button installs it.
+  await page.evaluate(() => {
+    const invoke = window.__TAURI_INTERNALS__.invoke; let route = 0; window.installs = []; window.prompts = []; window.installed = [];
+    const item = (name, source, bytes, installer) => ({ name, source, bytes, installer, license: "MIT <img src=x onerror=window.injected=true>" });
+    const offers = {
+      freecad: { name: "FreeCAD", items: [item("FreeCAD 1.1.4", "github.com", 418088341, false), item("CADPilot 0.7.7", "codeload.github.com", 16412139, false), item("Python 3.12.10", "www.python.org", 11133606, false), item("Bibliotecas", "files.pythonhosted.org", 15123459, false)], disk_bytes: 2371000000, note: "Usa una configuración propia.", open_required: true, can_open: true },
+      kicad: { name: "KiCad", items: [item("KiCad 10.0.7", "kicad-downloads.s3.cern.ch", 968953784, true)], disk_bytes: 0, note: null, open_required: false, can_open: false },
+    };
+    window.needProgram = program => { window.fixture.job = null; window.fixture.program_route = { id: `route-${++route}`, program, status: "unavailable", message: "Hazlo puede instalarlo si lo apruebas.", connection_id: null, transport: null, tools: [], installable: true }; };
+    window.__TAURI_INTERNALS__.invoke = async (command, args) => {
+      if (command.startsWith("start_")) window.prompts.push(args.prompt);
+      if (command === "program_offer") { const offer = offers[args.program], done = window.installed.includes(args.program); return offer ? { ...offer, program: args.program, installed: done, items: done ? [] : offer.items, download_bytes: 0, folder: `C:\\Users\\a\\AppData\\Local\\mx.hazlomexa.desktop\\apps\\${args.program}`, can_open: done && offer.can_open, removable: done } : null; }
+      if (command === "install_program") return new Promise((resolve, reject) => { window.installs.push({ ...args, resolve, reject }); args.events.onmessage("install-id"); });
+      if (command === "cancel_source_inspection") { window.installs.at(-1).reject("Instalación detenida."); return true; }
+      if (command === "connect_native_tools") { args.events.onmessage("connect-id"); if (!window.installed.includes(args.program)) throw "Falta el programa."; window.fixture.program_route = null; return { connection_id: "c", transport: "mcp", tools: [{ name: "list_documents" }] }; }
+      if (command === "disconnect_native_tools") { window.fixture.program_route = null; return; }
+      if (command === "remove_program") { window.installed = window.installed.filter(name => name !== args.program); window.fixture.program_route = null; return; }
+      return invoke(command, args);
+    };
+    window.needProgram("freecad");
+  });
+  await send("Quiero una pieza");
+  await page.locator("#approve-install:enabled").waitFor();
+  assert.match(await page.locator("#install-offer").innerText(), /¿Instalar FreeCAD\?[\s\S]*418 MB de github\.com · licencia MIT <img[\s\S]*AppData[\s\S]*2,4 GB[\s\S]*Hazlo abre FreeCAD[\s\S]*configuración propia/);
+  assert.equal(await page.locator("#install-offer img").count(), 0);
+  assert.equal(await page.evaluate(() => window.installs.length), 0, "The AI's choice installed a program without the person's approval");
+  for (const size of [{ width: 800, height: 650 }, { width: 1150, height: 820 }]) {
+    await page.setViewportSize(size);
+    for (const id of ["#approve-install", "#dismiss-install", "#send"]) await inView(id);
+  }
+  await page.locator("#dismiss-install").click();
+  assert.equal(await page.locator("#install-offer").isVisible(), false);
+  await page.evaluate(() => window.needProgram("freecad")); await send("Ahora sí");
+  // Stopping keeps the offer; accepting shows progress, connects and resumes the same request once.
+  await page.locator("#approve-install:enabled").click();
+  await page.evaluate(() => window.installs[0].progress.onmessage({ step: "download", name: "FreeCAD 1.1.4", done: 209e6, total: 460e6 }));
+  assert.match(await page.locator("#install-status").innerText(), /Descargando FreeCAD 1\.1\.4 · 209 MB de 460 MB/);
+  assert.equal(await page.locator("#install-progress").evaluate(node => Math.round(node.position * 100)), 45);
+  assert.equal(await page.locator("#stop").innerText(), "Detener instalación"); await inView("#stop");
+  assert.equal(await page.locator("#send").isEnabled(), false);
+  await page.locator("#stop").click();
+  await page.locator("#approve-install:enabled").waitFor();
+  assert.match(await page.locator("#chat-progress").innerText(), /Instalación detenida/);
+  await page.locator("#approve-install").click();
+  const before = await page.evaluate(() => { const count = window.prompts.length; window.installed.push("freecad"); window.installs[1].resolve(false); return count; });
+  await page.waitForFunction(count => window.prompts.length > count, before); await page.locator("#send:enabled").waitFor();
+  const resumed = await page.evaluate(() => window.prompts);
+  assert.equal(resumed.length, before + 1);
+  assert.match(resumed.at(-1), /Acepté instalar FreeCAD[\s\S]*Continúa con mi última petición/);
+  assert.equal(JSON.parse(resumed.at(-1)).desktop_context.native_tools.connection_id, "c");
+  assert.equal(await page.locator("#install-offer").isVisible(), false);
+  assert.equal(await page.locator(".message.user").filter({ hasText: "Acepté instalar" }).count(), 0, "Hazlo put words in the person's mouth");
+  await page.locator("#setup").click();
+  await page.locator("#program-actions").getByRole("button", { name: "Abrir FreeCAD", exact: true }).waitFor();
+  await page.locator("#program-actions").getByRole("button", { name: "Quitar la copia instalada por Hazlo", exact: true }).click();
+  await page.locator("#status-line").filter({ hasText: /FreeCAD.*falta conectar/ }).waitFor();
+  assert.equal(await page.locator("#install-offer").isVisible(), false, "Removing a program offered it again at once");
+  await page.locator("#close-side").click();
+  // Publisher installers belong to the person: Hazlo waits for them before connecting.
+  await page.evaluate(() => window.needProgram("kicad")); await send("Ahora una placa");
+  await page.locator("#approve-install").filter({ hasText: "Descargar y abrir instalador" }).click();
+  await page.evaluate(() => window.installs.at(-1).resolve(true));
+  const finish = page.locator("#approve-install:enabled").filter({ hasText: "Ya terminé, conectar" });
+  await finish.click(); await page.locator("#approve-install:enabled").waitFor();
+  assert.equal(await page.locator("#install-offer").isVisible(), true, "An unfinished installer was treated as done");
+  assert.equal(await page.evaluate(() => window.injected), undefined);
+
   // Stop appears only while something runs.
   assert.equal(await page.locator("#stop").isVisible(), false);
   await page.evaluate(() => { window.holdReply = true; });
@@ -152,5 +219,5 @@ try {
   const diff = await page.evaluate(async () => { const { lineDiff } = await import("/src/change-preview.ts"); return [lineDiff("a", "a"), lineDiff("a\r\nb", "a\nb"), lineDiff("1\n2\n3\n4\n5\n6", "1\n2\n3\n4\nX\n6", 1).map(line => line.kind + line.text), lineDiff("x\n".repeat(1500), "y\n".repeat(1500)).filter(line => line.kind === "added").length]; });
   assert.deepEqual(diff, [[], [], ["same4", "removed5", "addedX", "same6"], 1500]);
   assert.deepEqual(errors, []);
-  console.log("PASS: first-run guidance, connection check, sign-in events, safe reply formatting, seven approval reviews with previews at default and minimum window sizes, undo guidance and stop visibility");
+  console.log("PASS: first-run guidance, connection check, sign-in events, safe reply formatting, seven approval reviews with previews at default and minimum window sizes, undo guidance, program installation and stop visibility");
 } finally { await browser?.close(); await server.close(); }

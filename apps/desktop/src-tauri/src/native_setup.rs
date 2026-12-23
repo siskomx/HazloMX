@@ -224,9 +224,6 @@ fn folders() -> Vec<PathBuf> {
     roots.extend(registry_folders());
     roots
 }
-pub(crate) fn python() -> Option<PathBuf> {
-    find_in(&folders(), &["python.exe"])
-}
 
 fn find_in(roots: &[PathBuf], names: &[&str]) -> Option<PathBuf> {
     roots
@@ -287,10 +284,17 @@ fn matching_freecad_reader(roots:&[PathBuf],expected:&crate::native_working_vers
         }
     }Ok(None)
 }
+/// Whether an executable a publisher's installer provides is already on this computer.
+pub fn present(program: Program, data: &Path, executable: &str) -> bool {
+    let mut roots = portable_folders(&data.join("program-locations"), program).unwrap_or_default();
+    roots.extend(folders());
+    find_in(&roots, &[executable]).is_some()
+}
 fn portable_folders(locations: &Path, program: Program) -> Result<Vec<PathBuf>, String> {
+    let installed = locations.parent().map(|data| crate::program_setup::folders(program, data)).unwrap_or_default();
     let path = locations.join("portable-folders.json");
     if !path.exists() {
-        return Ok(Vec::new());
+        return Ok(installed);
     }
     let bytes = crate::kicad_project::read_regular(&path, 65536)?;
     let catalog: BTreeMap<String, Vec<PathBuf>> = serde_json::from_slice(&bytes)
@@ -303,6 +307,7 @@ fn portable_folders(locations: &Path, program: Program) -> Result<Vec<PathBuf>, 
         .filter(|path| path.is_absolute() && path.is_dir())
         .take(32)
         .cloned()
+        .chain(installed)
         .collect())
 }
 fn mcp(executable: PathBuf, args: Vec<String>) -> McpConfig {
@@ -411,7 +416,10 @@ pub fn discover(
         if let Some(data) = locations.parent() { roots.push(data.join("diagnostic-tools/pyserial/Scripts")); }
     }
     roots.extend(folders());
-    let config = match program {
+    let installed = locations.parent().map(|data| crate::program_setup::connection(program, data)).transpose()?.flatten();
+    let config = if let Some(start) = installed {
+        Some(McpConfig { env: start.env, ..mcp(start.executable, start.args) })
+    } else { match program {
         Program::Rea => {
             let rea = node_path(&resources.join("rea"));
             let node = rea.join("node.exe");
@@ -484,7 +492,7 @@ pub fn discover(
         }
         Program::Slice => orca(&roots)?,
         _ => None,
-    };
+    } };
     if let Some(config) = config {
         // Credentials stay in memory; generated files contain only paths and non-secret arguments.
         write_new(

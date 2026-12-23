@@ -8,7 +8,7 @@ import { proposalFacts, proposalReview, undoGuidance } from "./proposal-review";
 import { changePreview } from "./change-preview";
 import { richText } from "./rich-text";
 import { questionAnswers } from "./question-answers";
-import type { DiscoveredLiveDrawing, ChatView, CodexLoginView, DesktopSnapshot, DiscoveredCadDocument, DiscoveredDrawing, DiscoveredLivePcb, DiscoveredPcb, DiscoveredSchematic, DiscoveredSlice, Job, Snapshot } from "./contracts";
+import type { DiscoveredLiveDrawing, ChatView, CodexLoginView, DesktopSnapshot, DiscoveredCadDocument, DiscoveredDrawing, DiscoveredLivePcb, DiscoveredPcb, DiscoveredSchematic, DiscoveredSlice, InstallOffer, InstallProgress, Job, Snapshot } from "./contracts";
 import {prepareImageReference, type ImageReference} from "./image-reference";
 import "./chat.css";
 
@@ -32,7 +32,7 @@ document.querySelector("#app")!.innerHTML = `
       <section id="onboarding" aria-labelledby="onboarding-heading" hidden><h2 id="onboarding-heading">Empieza en tres pasos</h2><ol id="onboarding-steps"></ol><p class="fine">Ejemplos para empezar. Elegir uno solo escribe el mensaje; puedes cambiarlo antes de enviarlo.</p><div id="examples"></div></section>
       <p id="chat-progress" class="status fine" aria-live="polite"></p><p id="job-status" class="status" aria-live="polite"></p><p id="undo-status" class="status fine" hidden></p><p id="recovery-status" class="status fine"></p><div id="task-references"></div></div>
     <div id="dock"><p id="error" role="alert" hidden></p>
-      <section id="provider-offer" hidden><p id="provider-offer-text"></p><button id="approve-provider">Cambiar IA y compartir el contexto indicado</button><button id="keep-provider" class="secondary">Seguir con la IA actual</button></section><section id="reference-offer" hidden><p id="reference-offer-text"></p><button id="approve-reference">Permitir compartir con esta IA</button><button id="keep-reference-local" class="secondary">Mantener local</button></section><form id="question-form" hidden><p class="fine">Al responder, guardamos esta pregunta y tus respuestas con la tarea y permites enviarlas a Codex para continuar. Esto no aprueba cambios, instalaciones ni compartir otros archivos.</p><div id="question-fields"></div><button id="answer-question">Continuar con mis respuestas</button></form>
+      <section id="provider-offer" hidden><p id="provider-offer-text"></p><button id="approve-provider">Cambiar IA y compartir el contexto indicado</button><button id="keep-provider" class="secondary">Seguir con la IA actual</button></section><section id="reference-offer" hidden><p id="reference-offer-text"></p><button id="approve-reference">Permitir compartir con esta IA</button><button id="keep-reference-local" class="secondary">Mantener local</button></section><section id="install-offer" hidden aria-labelledby="install-heading"><div id="install-body"><h2 id="install-heading"></h2><p id="install-text"></p><ul id="install-items"></ul><p id="install-details" class="fine"></p></div><div id="install-status" hidden><progress id="install-progress" aria-labelledby="install-step"></progress><p id="install-step" class="fine"></p></div><div class="actions"><button id="approve-install"></button><button id="dismiss-install" class="secondary">Ahora no</button></div></section><form id="question-form" hidden><p class="fine">Al responder, guardamos esta pregunta y tus respuestas con la tarea y permites enviarlas a Codex para continuar. Esto no aprueba cambios, instalaciones ni compartir otros archivos.</p><div id="question-fields"></div><button id="answer-question">Continuar con mis respuestas</button></form>
       <section id="approval" hidden aria-labelledby="approval-heading"><div id="approval-body" tabindex="0" role="group" aria-labelledby="approval-heading"><h2 id="approval-heading">Revisa el cambio antes de aprobarlo</h2><p id="change-summary" class="fine"></p><div id="change-review"></div><details id="change-more"><summary>Condiciones completas y detalles técnicos</summary><ul id="change-facts"></ul><pre id="change-details"></pre></details></div><div class="actions"><button id="approve">Aprobar cambio</button><button id="cancel-job" class="secondary">Cancelar</button></div></section>
       <button id="cancel-running" class="secondary" hidden>Detener operación</button>
       <form id="chat-form"><div id="attachment"><img id="reference-preview" alt="Imagen de referencia adjunta" hidden><button id="remove-image" type="button" class="secondary" hidden>Quitar imagen</button><p id="image-status" class="fine" hidden></p></div><input id="image-reference" type="file" accept="image/png,image/jpeg" hidden><input id="file-reference" type="file" hidden><label for="prompt" class="visually-hidden">Tu mensaje</label><textarea id="prompt" maxlength="4096" rows="2" placeholder="Quiero modificar este diseño, pero todavía no sé sus medidas…" required></textarea><div class="composer"><button id="attach-image" type="button" class="icon" aria-label="Adjuntar imagen" title="Adjuntar imagen. Requiere una IA con visión."><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M4 18l5-5 4 4 3-3 4 4"/></svg></button><button id="attach-file" type="button" class="icon" aria-label="Adjuntar archivo" title="Adjuntar archivo" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11l-8.5 8.5a5 5 0 0 1-7-7L13 4a3.4 3.4 0 0 1 4.8 4.8L9.5 17a1.8 1.8 0 0 1-2.5-2.5L14.5 7"/></svg></button><p id="storage-status" class="fine"></p><button id="stop" type="button" class="secondary" disabled hidden>Detener</button><button id="send">Enviar</button></div><p id="context-status" class="fine" role="status"></p></form>
@@ -81,6 +81,8 @@ let renderedLegacy = "";
 let resultReview: { revision: number; project: string; provider: Provider; program: Program; jobId: string } | undefined;
 let inspection: {id?:string;cancelled:boolean;stopping:boolean;stop:Promise<void>} | undefined;
 let inspectionNotice = "";
+/** What Hazlo can install for the selected program; the card shows only what is missing. */
+let installOffer: InstallOffer | undefined, installDismissed: Program | undefined, installProgress: InstallProgress | undefined, installing = false, installerOpened: Program | undefined;
 let referenceImage: ImageReference | undefined;
 let taskWrites:Promise<void>=Promise.resolve(), taskReady:Promise<void>=Promise.resolve();
 let pendingProvider:Provider|undefined, pendingReference:TaskReference|undefined;
@@ -311,6 +313,7 @@ function apply(next: DesktopSnapshot) {
       nativeCatalog={program,tools:route.tools.map(name=>({name}))};
       sourceNames[program]=`${route.tools.length} herramientas nativas · ${route.transport.toUpperCase()}`;
     }
+    if(route.installable){installDismissed=undefined;void loadInstallOffer().catch(error);}
     inspectionNotice=route.message ?? `Herramientas de ${programs[program]} conectadas por tu IA.`;
   }
   if(next.job?.snapshot.input.result_checks_version && next.job.snapshot.phase==="awaiting_approval" && next.job.snapshot.input.job_id!==state.job?.snapshot.input.job_id && next.job.snapshot.project_id===next.project?.[0]){
@@ -514,7 +517,7 @@ function renderReadiness(busy: boolean) {
     $("status-line").replaceChildren(...chips.map(([label,ready])=>{const chip=document.createElement("span");chip.className=ready?"ready":"missing";chip.textContent=ready?`${label} ✓`:label==="Sin proyecto"?label:`${label} · falta conectar`;return chip;}));
   }
   const checks:{ready:boolean;text:string;fix?:string;action?:()=>void}[]=[ai,
-    automatic?{ready:true,text:"Programa: la IA lo elige y lo conecta según tu idea."}:programReady()?{ready:true,text:`${programs[program]}: ${sourceNames[program]??"herramientas conectadas"}.`}:{ready:false,text:unavailable??`${programs[program]}: todavía sin conectar.`,...(state.project?{fix:"Detectar y conectar",action:()=>void action(()=>nativeConnect(true,false,true))}:{})},
+    automatic?{ready:true,text:"Programa: la IA lo elige y lo conecta según tu idea."}:programReady()?{ready:true,text:`${programs[program]}: ${sourceNames[program]??"herramientas conectadas"}.`}:{ready:false,text:unavailable??`${programs[program]}: todavía sin conectar.`,...(state.project?{fix:"Detectar y conectar",action:()=>void action(connectOrOffer)}:{})},
     folder?{ready:true,text:`Proyecto: ${state.project![1]}`}:state.task_support?{ready:true,text:"Proyecto: se crea un espacio local al enviar el primer mensaje."}:{ready:false,text:"Crea o abre un proyecto para guardar tu trabajo.",fix:"Crear proyecto…",action:()=>$("create-project").click()}];
   // Keep the same buttons while nothing changed, so background updates do not take the focus.
   const checksText=JSON.stringify([checks,busy,provider,program]);
@@ -590,7 +593,7 @@ function render() {
   $("live-drawing-setup").hidden = program !== "drawing";
   $("document-scope").textContent = ["tshark","usbpcap","serial"].includes(program) ? "Describe el dispositivo y qué quieres observar. Conectar la herramienta no confirma acceso al equipo. El chat preparará cada consulta o captura para tu aprobación; no instala controladores ni transmite comandos automáticamente." : sourceContext.native_tools && sourceContext.native_tools.program === program ? "Conexión nativa: el chat descubre los nombres y esquemas del programa y prepara llamadas para tu aprobación. Hazlo conserva una lectura final. La CLI no implica acceso al editor abierto." : program === "rea" ? "Rea viene incluido en Hazlo y se conecta al abrir el proyecto. Analiza software o firmware con sus herramientas reales. Para recrear una pieza a partir de una foto, elige un programa CAD y una IA con visión." : program === "planning" ? "Describe tu idea. Elegiremos el programa y las medidas necesarias antes de conectar un documento o preparar cambios." : program === "drawing" && sourceContext.live_drawing_source ? "Dibujo abierto conectado: el chat prepara círculos y movimientos que verás en CADCraft al aprobarlos. Puedes deshacer las ediciones allí. Si pides una copia DXF, aprobarás su exportación por separado: incluye el estado actual sin guardar y Hazlo comprueba la copia. El dibujo abierto conserva su nombre y estado." : native ? "PCB abierta conectada: el chat consulta sus posiciones actuales y prepara movimientos para tu aprobación. Verás los cambios en KiCad y puedes deshacerlos allí. No se guarda la PCB ni se vuelven a trazar las pistas automáticamente. Para editar una copia guardada, selecciónala expresamente." : program==="freecad" ? "Para trabajar en el documento abierto, abre FreeCAD y activa CADPilot. El chat puede leerlo y preparar cambios que verás allí después de aprobarlos. Conservas Deshacer para las ediciones. Para guardar o exportar una pieza a STEP, FreeCAD abrirá su propio diálogo y elegirás el destino allí. Exportar conserva el modelo abierto sin guardarlo y requiere un archivo nuevo. También puedes elegir expresamente una copia guardada." : program === "agent" ? "Para trabajar en el sketch abierto, instala el complemento desde Conexiones y abre Arduino Agent. Si estaba abierto, guarda tu trabajo y reinícialo para activar el complemento. El chat consulta el código actual, incluso sin guardar, y prepara cambios para tu aprobación. Puedes deshacer las ediciones en el IDE. Para guardar el código actual, pídelo en el chat y aprueba el guardado por separado; usa el archivo actual e incluye tus propios cambios sin guardar. También puedes elegir expresamente una copia guardada." : "Estas capacidades trabajan con archivos guardados y copias verificadas. Guarda los cambios abiertos antes de seleccionar un documento para editar su copia. La edición de documentos vivos sigue pendiente.";
   $("connection-status").textContent = !state.project ? state.task_support ? "Describe tu idea; Hazlo guardará esta conversación en un espacio local." : "Abre o crea tu proyecto en Conexiones para empezar." : !clientReady ? "Conecta tu IA en Conexiones para conversar con las herramientas del programa." : `${providerNames[provider]} · ${programs[program]} · ${sourceContext.native_tools?.program === program ? sourceContext.native_tools.transport === "cli" ? ["tshark","usbpcap","serial"].includes(program) ? "herramientas de diagnóstico conectadas" : "CLI instalada · archivos guardados" : "herramientas MCP conectadas" : program === "planning" ? "vamos a elegir el programa" : program === "drawing" && sourceContext.live_drawing_source ? "dibujo abierto en CADCraft" : native ? "PCB abierta en KiCad" : program === "freecad" ? "FreeCAD abierto o copia seleccionada" : program === "agent" ? "sketch abierto o copia seleccionada" : ["tshark","usbpcap","serial"].includes(program) ? "herramienta pendiente de conexión" : "archivos guardados"}`;
-  $("source-status").textContent = program === "planning" ? "La IA elige el programa adecuado y conecta sus herramientas instaladas. Puedes ajustar las conexiones aquí." : sourceNames[program] ?? (["tshark","usbpcap","serial"].includes(program) ? "La detección buscará herramientas instaladas; puedes descargarlas si faltan." : program === "agent" ? "Puedes describir el cambio en tu sketch abierto. Para editar una copia, selecciónala expresamente." : program === "slice" ? "Selecciona el STL y los perfiles guardados. Confirmaremos su escala y las opciones de impresión en la conversación." : "Selecciona un documento si quieres trabajar sobre uno existente.");
+  $("source-status").textContent = program === "planning" ? "La IA elige el programa adecuado y conecta sus herramientas instaladas. Puedes ajustar las conexiones aquí." : sourceNames[program] ?? (["tshark","usbpcap","serial"].includes(program) ? "La detección buscará herramientas instaladas; Hazlo puede instalarlas si faltan." : program === "agent" ? "Puedes describir el cambio en tu sketch abierto. Para editar una copia, selecciónala expresamente." : program === "slice" ? "Selecciona el STL y los perfiles guardados. Confirmaremos su escala y las opciones de impresión en la conversación." : "Selecciona un documento si quieres trabajar sobre uno existente.");
   // Once everything is ready the header already says so; keep this line for what is missing.
   $("connection-status").hidden = !!state.project && clientReady;
   const messages:Turn[] = turns.length ? turns : [{ role: "assistant", content: "Cuéntame qué quieres crear o cambiar y para qué lo necesitas. Revisaremos el documento con las herramientas del programa y te preguntaré lo que falte. No necesitas conocer sus nombres internos ni todas sus medidas para empezar." }];
@@ -605,7 +608,7 @@ function render() {
       log.append(row);
     }
   }
-  $("chat-progress").textContent = inspection ? inspection.cancelled || inspection.stopping ? "Deteniendo inspección…" : inspection.id ? "Inspeccionando el documento con sus herramientas…" : "Selecciona las fuentes o cancela la ventana de selección." : state.chat?.provider === provider && state.chat.busy ? state.chat.cancelled ? "Deteniendo conversación…" : state.chat.text || "Consultando a tu IA…" : inspectionNotice;
+  $("chat-progress").textContent = installing ? inspection?.cancelled || inspection?.stopping ? "Deteniendo instalación…" : "" : inspection ? inspection.cancelled || inspection.stopping ? "Deteniendo inspección…" : inspection.id ? "Inspeccionando el documento con sus herramientas…" : "Selecciona las fuentes o cancela la ventana de selección." : state.chat?.provider === provider && state.chat.busy ? state.chat.cancelled ? "Deteniendo conversación…" : state.chat.text || "Consultando a tu IA…" : inspectionNotice;
   const correcting=canCorrect();
   $<HTMLButtonElement>("send").disabled = !correcting && (busy || (!state.project && !state.task_support) || !clientReady);
   $("send").textContent=correcting?"Enviar corrección":"Enviar";
@@ -613,7 +616,7 @@ function render() {
   $<HTMLTextAreaElement>("prompt").disabled = busy && !correcting;
   $<HTMLButtonElement>("stop").disabled = inspection ? !inspection.id || inspection.stopping || inspection.cancelled : !queuedCorrection && !correctionBusy && (commandBusy || !state.chat?.busy || !!state.chat.cancelled);
   $("stop").hidden = $<HTMLButtonElement>("stop").disabled;
-  $("stop").textContent = inspection ? "Detener inspección" : "Detener";
+  $("stop").textContent = installing ? "Detener instalación" : inspection ? "Detener inspección" : "Detener";
   for (const id of ["provider", "program"]) $<HTMLSelectElement>(id).disabled = busy || state.job?.snapshot.phase === "awaiting_approval";
   for (const id of ["select-client", "create-project", "open-project"]) $<HTMLButtonElement>(id).disabled = busy;
   $("select-client").hidden = ollama;
@@ -637,7 +640,7 @@ function render() {
   $("job-status").classList.toggle("visually-hidden",active);
   const undo = job?.snapshot.phase === "completed" && !job.snapshot.input.result_checks_version ? undoGuidance(job.snapshot) : undefined;
   $("undo-status").hidden = !undo; $("undo-status").textContent = undo ? `¿Se puede deshacer? ${undo.text}` : "";
-  renderConnections(busy || !!active); renderQuestion(); renderHistory(); renderLegacy(); renderReadiness(busy || !!active);
+  renderConnections(busy || !!active); renderInstall(busy || !!active); renderQuestion(); renderHistory(); renderLegacy(); renderReadiness(busy || !!active);
   if (follow && turns.length) thread.scrollTop = thread.scrollHeight;
 }
 function connectionButton(label: string, disabled: boolean, work: () => Promise<void>) {
@@ -660,7 +663,7 @@ async function inspectSource<T>(command: string, args: Record<string,unknown> = 
     return selected;
   } catch (e) {
     await pending.stop;
-    if (pending.cancelled) { inspectionNotice = "Inspección detenida. Se conserva la selección anterior."; throw "Selección cancelada."; }
+    if (pending.cancelled) { inspectionNotice = installing ? "Instalación detenida. No se cambió ningún programa; puedes retomarla cuando quieras." : "Inspección detenida. Se conserva la selección anterior."; throw "Selección cancelada."; }
     throw e;
   } finally { if (inspection === pending) inspection = undefined; render(); }
 }
@@ -682,11 +685,87 @@ async function autoConnect() {
   }
   try { await nativeConnect(true,false,true); }
   catch(e) { inspectionNotice=String(e); }
+  await loadInstallOffer();
+}
+async function loadInstallOffer() {
+  const target=program;
+  const offer=target==="planning" ? undefined : await invoke<InstallOffer|null>("program_offer",{program:target});
+  if(target!==program) return;
+  installOffer=offer?.program===target ? offer : undefined; render();
+}
+/** Asking to connect also asks for whatever is missing. */
+async function connectOrOffer() {
+  installDismissed=undefined;
+  try { await nativeConnect(true,false,true); }
+  catch(e) {
+    await loadInstallOffer();
+    if(!installOffer?.items.length || String(e)==="Selección cancelada.") throw e;
+    inspectionNotice=String(e); return;
+  }
+  await loadInstallOffer();
+}
+async function installProgram() {
+  const offer=installOffer,target=program; if(!offer || offer.program!==target) return;
+  if(!state.project && state.task_support) await ensureTask();
+  installing=true; installProgress=undefined; render();
+  let opened=false;
+  try {
+    const progress=new Channel<InstallProgress>();
+    progress.onmessage=step=>{if(installing){installProgress=step;renderInstallProgress();}};
+    opened=await inspectSource<boolean>("install_program",{program:target,progress});
+  } finally { installing=false; installProgress=undefined; render(); }
+  if(program!==target) return;
+  if(opened) {
+    installerOpened=target; await loadInstallOffer();
+    inspectionNotice="Se abrió el instalador oficial verificado. Completa sus opciones y permisos; después pulsa «Ya terminé, conectar»."; return;
+  }
+  await finishInstall(offer.name);
+}
+async function finishInstall(name:string) {
+  installerOpened=undefined; inspectionNotice=`Conectando ${name}…`; render();
+  await connectOrOffer();
+  if(sourceContext.native_tools?.program!==program) return;
+  inspectionNotice=`${name} está instalado y conectado. Cuéntame qué quieres crear o cambiar.`;
+  // Pick up the request that needed this program, without asking the person to repeat it.
+  if(providerCheck().ready && turns.some(turn=>turn.role==="user")) await send(`Acepté instalar ${name} y Hazlo ya lo conectó. Continúa con mi última petición usando sus herramientas; si ya estaba resuelta, dímelo en una frase.`,false);
+}
+const megabytes=(bytes:number)=>bytes>=1e9 ? `${(bytes/1e9).toFixed(1).replace(".",",")} GB` : `${Math.max(1,Math.round(bytes/1e6))} MB`;
+function renderInstallProgress() {
+  const bar=$<HTMLProgressElement>("install-progress"),step=installProgress;
+  if(step){bar.max=Math.max(1,step.total);bar.value=step.done;}else bar.removeAttribute("value");
+  $("install-step").textContent=!step ? "Preparando la instalación…" : step.step==="download" ? `Descargando ${step.name} · ${megabytes(step.done)} de ${megabytes(step.total)}` : `Descomprimiendo ${step.name} · ${megabytes(step.done)} de ${megabytes(step.total)}`;
+}
+function renderInstall(busy:boolean) {
+  const offer=installOffer?.program===program ? installOffer : undefined;
+  const show=!!offer && (installing || !!offer.items.length && installDismissed!==program && sourceContext.native_tools?.program!==program);
+  $("install-offer").hidden=!show; if(!show) return;
+  const external=offer.items.some(item=>item.installer),own=offer.items.some(item=>!item.installer),opened=installerOpened===program;
+  $("install-heading").textContent=`¿Instalar ${offer.name}?`;
+  $("install-text").textContent=`Hace falta para trabajar en ${programs[program]}. Hazlo descarga estas versiones probadas desde sus autores, comprueba cada archivo y conecta el programa.`;
+  $("install-items").replaceChildren(...offer.items.map(item=>{const row=document.createElement("li");row.textContent=`${item.name} · ${megabytes(item.bytes)} de ${item.source} · licencia ${item.license}`;return row;}));
+  $("install-details").textContent=[
+    own ? `Hazlo guarda su propia copia en ${offer.folder}${offer.disk_bytes ? ` (${megabytes(offer.disk_bytes)})` : ""} y no modifica otros programas. Puedes quitarla en Conexiones.` : "",
+    external ? `${offer.items.filter(item=>item.installer).map(item=>item.name).join(" y ")} abre su instalador oficial: tú completas sus opciones y permisos de Windows.` : "",
+    offer.open_required ? `Hazlo abre ${offer.name} cuando necesita usar sus herramientas.` : "",
+    offer.note ?? "",
+  ].filter(Boolean).join(" ");
+  $("install-body").hidden=installing; $("install-status").hidden=!installing;
+  $("approve-install").textContent=opened ? "Ya terminé, conectar" : external ? "Descargar y abrir instalador" : "Instalar y conectar";
+  $("approve-install").parentElement!.hidden=installing;
+  for(const id of ["approve-install","dismiss-install"]) $<HTMLButtonElement>(id).disabled=busy;
+  if(installing) renderInstallProgress();
 }
 function renderConnections(disabled: boolean) {
   $("program-actions").replaceChildren();
   if (program === "planning") return;
-  connectionButton("Detectar y conectar automáticamente",disabled,()=>nativeConnect(true,false,true));
+  connectionButton("Detectar y conectar automáticamente",disabled,connectOrOffer);
+  const setup=installOffer?.program===program ? installOffer : undefined;
+  if(setup?.can_open) connectionButton(`Abrir ${setup.name}`,disabled,async()=>{await invoke("open_program",{program});inspectionNotice=`${setup.name} se está abriendo.`;});
+  if(setup?.removable) connectionButton("Quitar la copia instalada por Hazlo",disabled,async()=>{
+    await invoke("remove_program",{program});
+    delete sourceContext.native_tools;delete sourceNames[program];nativeCatalog=undefined;revision++;newSession=true;installDismissed=program;
+    await loadInstallOffer();inspectionNotice=`Se quitó la copia de ${setup.name}. Tus proyectos y su configuración se conservan.`;
+  });
   connectionButton("Conectar MCP nativo…",disabled,()=>nativeConnect(true));
   if(sourceContext.native_tools?.program===program) {
     connectionButton("Actualizar herramientas y versiones",disabled,()=>nativeConnect(sourceContext.native_tools?.transport==="mcp",true));
@@ -703,11 +782,6 @@ function renderConnections(disabled: boolean) {
     }
   }
   if (["rea","tshark","usbpcap","serial"].includes(program)) {
-    if(program!=="rea" && sourceContext.native_tools?.program!==program) connectionButton(program==="serial" ? "Descargar y preparar pySerial" : "Descargar y abrir instalador oficial…",disabled,async()=>{
-      const message=await inspectSource<string>("prepare_diagnostic_tool",{program});
-      if(program==="serial") await nativeConnect(false,false,true);
-      inspectionNotice=message;
-    });
     if(program!=="rea") connectionButton(program==="serial" ? "Elegir Python con pySerial instalado…" : "Elegir CLI instalada…",disabled,()=>nativeConnect(false));
     return;
   }
@@ -843,6 +917,8 @@ $("provider").onchange = () => {
 $("approve-provider").onclick=()=>void action(async()=>{const next=pendingProvider;if(!next)return;const {scope}=scopedTask();await taskCommand({action:"provider",...scope,provider:next},true);pendingProvider=undefined;});
 $("keep-provider").onclick=()=>{pendingProvider=undefined;render();};
 $("approve-reference").onclick=()=>void action(async()=>{const ref=pendingReference;if(!ref)return;const {scope}=scopedTask();await taskCommand({action:"share",...scope,reference:ref.id,allow:true});pendingReference=undefined;if(ref.image){const {project,scope}=scopedTask();referenceImage=await taskRequest<ImageReference>(project,{action:"image",...scope,reference:ref.id});taskImage=ref.id;}});
+$("approve-install").onclick=()=>void action(async()=>{const offer=installOffer;if(!offer)return;if(installerOpened===program)await finishInstall(offer.name);else await installProgram();});
+$("dismiss-install").onclick=()=>{installDismissed=program;installerOpened=undefined;inspectionNotice="No se instaló nada. Puedes hacerlo después desde Conexiones.";render();$("prompt").focus();};
 $("keep-reference-local").onclick=()=>{pendingReference=undefined;render();};
 $("open-task").onclick=()=>void action(async()=>{await taskCommand({action:"open",id:$<HTMLSelectElement>("saved-task").value},true);});
 $("attach-file").onclick=()=>$<HTMLInputElement>("file-reference").click();

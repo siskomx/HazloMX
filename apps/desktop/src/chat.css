@@ -72,6 +72,11 @@ details > summary { cursor: pointer; font-weight: 600; }
 #provider-offer, #reference-offer, #question-form { border: 1px solid #dce3d8; background: white; border-radius: 12px; padding: 4px 16px 14px; margin-bottom: 10px; }
 #provider-offer button, #reference-offer button { margin-right: 8px; }
 #answer-question { margin-top: 12px; }
+#install-offer { border: 2px solid #284d40; background: white; border-radius: 12px; padding: 14px 16px; margin-bottom: 10px; }
+#install-offer h2 { margin: 0 0 6px; }
+#install-offer p, #install-items { margin: 0 0 8px; overflow-wrap: anywhere; }
+#install-items { padding-left: 22px; font-size: 14px; line-height: 1.6; }
+#install-progress { width: 100%; accent-color: #284d40; }
 #cancel-running { display: block; margin-bottom: 10px; }
 
 #approval { border: 2px solid #bd562c; border-radius: 12px; background: white; margin-bottom: 10px; }

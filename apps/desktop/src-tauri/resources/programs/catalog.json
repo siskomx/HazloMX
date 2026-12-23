@@ -1,0 +1,696 @@
+{
+ "schema_version": 1,
+ "programs": {
+  "freecad": {
+   "name": "FreeCAD",
+   "folder": "freecad",
+   "packages": [
+    {
+     "name": "FreeCAD 1.1.4",
+     "license": "LGPL-2.1-or-later",
+     "files": [
+      {
+       "urls": [
+        "https://github.com/FreeCAD/FreeCAD/releases/download/1.1.4/FreeCAD_1.1.4-Windows-x86_64-py311.7z"
+       ],
+       "sha256": "4828741fc91ee37fafcdb97a1abacb18b04ba451ac4372d9ff7a7349b36f4d6d",
+       "bytes": 418088341,
+       "format": "7z",
+       "unpacked_bytes": 2307792881,
+       "root": "FreeCAD_1.1.4-Windows-x86_64-py311/",
+       "into": "app"
+      }
+     ]
+    },
+    {
+     "name": "CADPilot 0.7.7 (conexión con FreeCAD)",
+     "license": "MIT",
+     "files": [
+      {
+       "urls": [
+        "https://codeload.github.com/LBurny/cadpilot/zip/58bfee4d45061e55c158a5fd4786ab98a427f7f6"
+       ],
+       "sha256": "772cc0c1a884147f80e8c18358274050ddefc175e72e06d91cf708b3614929eb",
+       "bytes": 16412139,
+       "format": "zip",
+       "unpacked_bytes": 617493,
+       "root": "cadpilot-58bfee4d45061e55c158a5fd4786ab98a427f7f6/addon/CADPilot/",
+       "into": "app/Mod/CADPilot"
+      },
+      {
+       "urls": [
+        "https://files.pythonhosted.org/packages/83/4c/95643088e00a6b3468d9d6f9a3e0cee3cd9637d398a707816b91b330e6fb/cadpilot-0.7.7-py3-none-any.whl"
+       ],
+       "sha256": "fda2599558d2742b6194a9d5acee75c48e6ec089088579da3753e7d0edfe6efe",
+       "bytes": 93885,
+       "format": "zip",
+       "unpacked_bytes": 278970,
+       "into": "python/Lib/site-packages"
+      }
+     ]
+    },
+    {
+     "name": "Python 3.12.10 (privado)",
+     "license": "PSF-2.0",
+     "files": [
+      {
+       "urls": [
+        "https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip"
+       ],
+       "sha256": "4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3",
+       "bytes": 11133606,
+       "format": "zip",
+       "unpacked_bytes": 22501299,
+       "into": "python"
+      }
+     ]
+    },
+    {
+     "name": "Bibliotecas de CADPilot",
+     "license": "MIT, BSD, Apache-2.0, ISC, MPL-2.0, PSF-2.0",
+     "files": [
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/78/b6/6307fbef88d9b5ee7421e68d78a9f162e0da4900bc5f5793f6d3d0e34fb8/annotated_types-0.7.0-py3-none-any.whl"
+       ],
+       "sha256": "1f02e8b43a8fbbc3f3e0d4f0f4bfc8131bcb4eebe8849b8e5c773f3a1c582a53",
+       "bytes": 13643,
+       "format": "zip",
+       "unpacked_bytes": 37041,
+       "into": "python/Lib/site-packages"
+      },
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/46/eb/e7f063ad1fec6b3178a3cd82d1a3c4de82cccf283fc42746168188e1cdd5/anyio-4.8.0-py3-none-any.whl"
+       ],
+       "sha256": "b5011f270ab5eb0abf13385f851315585cc37ef330dd88e27ec3d34d651fd47a",
+       "bytes": 96041,
+       "format": "zip",
+       "unpacked_bytes": 373077,
+       "into": "python/Lib/site-packages"
+      },
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/77/06/bb80f5f86020c4551da315d78b3ab75e8228f89f0162f2c3a819e407941a/attrs-25.3.0-py3-none-any.whl"
+       ],
+       "sha256": "427318ce031701fea540783410126f03899a97ffc6f61596ad581ac2e40e3bc3",
+       "bytes": 63815,
+       "format": "zip",
+       "unpacked_bytes": 219126,
+       "into": "python/Lib/site-packages"
+      },
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/38/fc/bce832fd4fd99766c04d1ee0eead6b0ec6486fb100ae5e74c1d91292b982/certifi-2025.1.31-py3-none-any.whl"
+       ],
+       "sha256": "ca78db4565a652026a4db2bcdf68f2fb589ea80d0be70e03929ed730746b84fe",
+       "bytes": 166393,
+       "format": "zip",
+       "unpacked_bytes": 306329,
+       "into": "python/Lib/site-packages"
+      },
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/7e/d4/7ebdbd03970677812aac39c869717059dbb71a4cfc033ca6e5221787892c/click-8.1.8-py3-none-any.whl"
+       ],
+       "sha256": "63c132bbbed01578a06712a2d1f497bb62d9c1c0d329b7903a866228027263b2",
+       "bytes": 98188,
+       "format": "zip",
+       "unpacked_bytes": 355272,
+       "into": "python/Lib/site-packages"
+      },
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/d1/d6/3965ed04c63042e047cb6a3e6ed1a63a35087b6a609aa3a15ed8ac56c221/colorama-0.4.6-py2.py3-none-any.whl"
+       ],
+       "sha256": "4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6",
+       "bytes": 25335,
+       "format": "zip",
+       "unpacked_bytes": 77669,
+       "into": "python/Lib/site-packages"
+      },
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/95/04/ff642e65ad6b90db43e668d70ffb6736436c7ce41fcc549f4e9472234127/h11-0.14.0-py3-none-any.whl"
+       ],
+       "sha256": "e3fe4ac4b851c468cc8363d500db52c2ead036020723024a109d37346efaa761",
+       "bytes": 58259,
+       "format": "zip",
+       "unpacked_bytes": 193050,
+       "into": "python/Lib/site-packages"
+      },
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/87/f5/72347bc88306acb359581ac4d52f23c0ef445b57157adedb9aee0cd689d2/httpcore-1.0.7-py3-none-any.whl"
+       ],
+       "sha256": "a3fff8f43dc260d5bd363d9f9cf1830fa3a458b332856f34282de498ed420edd",
+       "bytes": 78551,
+       "format": "zip",
+       "unpacked_bytes": 287088,
+       "into": "python/Lib/site-packages"
+      },
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/2a/39/e50c7c3a983047577ee07d2a9e53faf5a69493943ec3f6a384bdc792deb2/httpx-0.28.1-py3-none-any.whl"
+       ],
+       "sha256": "d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad",
+       "bytes": 73517,
+       "format": "zip",
+       "unpacked_bytes": 295303,
+       "into": "python/Lib/site-packages"
+      },
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/e1/9b/a181f281f65d776426002f330c31849b86b31fc9d848db62e16f03ff739f/httpx_sse-0.4.0-py3-none-any.whl"
+       ],
+       "sha256": "f329af6eae57eaa2bdfd962b42524764af68075ea87370a2de920af5341e318f",
+       "bytes": 7819,
+       "format": "zip",
+       "unpacked_bytes": 16520,
+       "into": "python/Lib/site-packages"
+      },
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/76/c6/c88e154df9c4e1a2a66ccf0005a88dfb2650c1dffb6f5ce603dfbd452ce3/idna-3.10-py3-none-any.whl"
+       ],
+       "sha256": "946d195a0d259cbba61165e88e65941f16e9b36ea6ddb97f00452bae8b1287d3",
+       "bytes": 70442,
+       "format": "zip",
+       "unpacked_bytes": 350069,
+       "into": "python/Lib/site-packages"
+      },
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/fe/54/c86cd8e011fe98803d7e382fd67c0df5ceab8d2b7ad8c5a81524f791551c/jsonschema-4.25.0-py3-none-any.whl"
+       ],
+       "sha256": "24c2e8da302de79c8b9382fee3e76b355e44d2a4364bb207159ce10b517bd716",
+       "bytes": 89184,
+       "format": "zip",
+       "unpacked_bytes": 473814,
+       "into": "python/Lib/site-packages"
+      },
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/01/0e/b27cdbaccf30b890c40ed1da9fd4a3593a5cf94dae54fb34f8a4b74fcd3f/jsonschema_specifications-2025.4.1-py3-none-any.whl"
+       ],
+       "sha256": "4653bffbd6584f7de83a67e0d620ef16900b390ddc7939d56684d6c81e33f1af",
+       "bytes": 18437,
+       "format": "zip",
+       "unpacked_bytes": 47261,
+       "into": "python/Lib/site-packages"
+      },
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/42/d7/1ec15b46af6af88f19b8e5ffea08fa375d433c998b8a7639e76935c14f1f/markdown_it_py-3.0.0-py3-none-any.whl"
+       ],
+       "sha256": "355216845c60bd96232cd8d8c40e8f9765cc86f46880e43a8fd22dc1a1a8cab1",
+       "bytes": 87528,
+       "format": "zip",
+       "unpacked_bytes": 229612,
+       "into": "python/Lib/site-packages"
+      },
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/8b/6b/46b8bcefc2ee9e2d2e8d2bd25f1c2512f5a879fac4619d716b194d6e7ccc/mcp-1.13.0-py3-none-any.whl"
+       ],
+       "sha256": "8b1a002ebe6e17e894ec74d1943cc09aa9d23cb931bf58d49ab2e9fa6bb17e4b",
+       "bytes": 160226,
+       "format": "zip",
+       "unpacked_bytes": 571857,
+       "into": "python/Lib/site-packages"
+      },
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/b3/38/89ba8ad64ae25be8de66a6d463314cf1eb366222074cfda9ee839c56a4b4/mdurl-0.1.2-py3-none-any.whl"
+       ],
+       "sha256": "84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8",
+       "bytes": 9979,
+       "format": "zip",
+       "unpacked_bytes": 23308,
+       "into": "python/Lib/site-packages"
+      },
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/6a/c0/ec2b1c8712ca690e5d61979dee872603e92b8a32f94cc1b72d53beab008a/pydantic-2.11.7-py3-none-any.whl"
+       ],
+       "sha256": "dde5df002701f6de26248661f6835bbe296a47bf73990135c7d07ce741b9623b",
+       "bytes": 444782,
+       "format": "zip",
+       "unpacked_bytes": 1772017,
+       "into": "python/Lib/site-packages"
+      },
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/43/e4/5479fecb3606c1368d496a825d8411e126133c41224c1e7238be58b87d7e/pydantic_core-2.33.2-cp312-cp312-win_amd64.whl"
+       ],
+       "sha256": "f941635f2a3d96b2973e867144fde513665c87f13fe0e193c158ac51bfaaa7b2",
+       "bytes": 1955866,
+       "format": "zip",
+       "unpacked_bytes": 5522243,
+       "into": "python/Lib/site-packages"
+      },
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/0b/53/a64f03044927dc47aafe029c42a5b7aabc38dfb813475e0e1bf71c4a59d0/pydantic_settings-2.8.1-py3-none-any.whl"
+       ],
+       "sha256": "81942d5ac3d905f7f3ee1a70df5dfb62d5569c12f51a5a647defc1c3d9ee2e9c",
+       "bytes": 30839,
+       "format": "zip",
+       "unpacked_bytes": 137864,
+       "into": "python/Lib/site-packages"
+      },
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/8a/0b/9fcc47d19c48b59121088dd6da2488a49d5f72dacf8262e2790a1d2c7d15/pygments-2.19.1-py3-none-any.whl"
+       ],
+       "sha256": "9ea1544ad55cecf4b8242fab6dd35a93bbce657034b0611ee383099054ab6d8c",
+       "bytes": 1225293,
+       "format": "zip",
+       "unpacked_bytes": 4495812,
+       "into": "python/Lib/site-packages"
+      },
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/6a/3e/b68c118422ec867fa7ab88444e1274aa40681c606d59ac27de5a5588f082/python_dotenv-1.0.1-py3-none-any.whl"
+       ],
+       "sha256": "f7b63ef50f1b690dddf550d03497b66d609393b40b564ed0d674909a68ebf16a",
+       "bytes": 19863,
+       "format": "zip",
+       "unpacked_bytes": 54258,
+       "into": "python/Lib/site-packages"
+      },
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/45/58/38b5afbc1a800eeea951b9285d3912613f2603bdf897a4ab0f4bd7f405fc/python_multipart-0.0.20-py3-none-any.whl"
+       ],
+       "sha256": "8a62d3a8335e06589fe01f2a3e178cdcc632f3fbe0d492ad9ee0ec35aab1f104",
+       "bytes": 24546,
+       "format": "zip",
+       "unpacked_bytes": 89193,
+       "into": "python/Lib/site-packages"
+      },
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/d1/a8/a0e8d07d4d051ec7502cd58b291ec98dcc0c3fff027caad0470b72cfcc2f/pywin32-311-cp312-cp312-win_amd64.whl"
+       ],
+       "sha256": "b8c095edad5c211ff31c05223658e71bf7116daa0ecf3ad85f3201ea3190d067",
+       "bytes": 9495040,
+       "format": "zip",
+       "unpacked_bytes": 20413948,
+       "into": "python/Lib/site-packages"
+      },
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/c1/b1/3baf80dc6d2b7bc27a95a67752d0208e410351e3feb4eb78de5f77454d8d/referencing-0.36.2-py3-none-any.whl"
+       ],
+       "sha256": "e8699adbbf8b5c7de96d8ffa0eb5c158b3beafce084968e2ea8bb08c6794dcd0",
+       "bytes": 26775,
+       "format": "zip",
+       "unpacked_bytes": 115431,
+       "into": "python/Lib/site-packages"
+      },
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/19/71/39c7c0d87f8d4e6c020a393182060eaefeeae6c01dab6a84ec346f2567df/rich-13.9.4-py3-none-any.whl"
+       ],
+       "sha256": "6049d5e6ec054bf2779ab3358186963bac2ea89175919d699e378b99738c2a90",
+       "bytes": 242424,
+       "format": "zip",
+       "unpacked_bytes": 955765,
+       "into": "python/Lib/site-packages"
+      },
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/83/89/9d0fbcef64340db0605eb0a0044f258076f3ae0a3b108983b2c614d96212/rpds_py-0.27.0-cp312-cp312-win_amd64.whl"
+       ],
+       "sha256": "8a06aa1197ec0281eb1d7daf6073e199eb832fe591ffa329b88bae28f25f5fe5",
+       "bytes": 233235,
+       "format": "zip",
+       "unpacked_bytes": 655955,
+       "into": "python/Lib/site-packages"
+      },
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/e0/f9/0595336914c5619e5f28a1fb793285925a8cd4b432c9da0a987836c7f822/shellingham-1.5.4-py2.py3-none-any.whl"
+       ],
+       "sha256": "7ecfff8f2fd72616f7481040475a65b2bf8af90a56c89140852d1120324e8686",
+       "bytes": 9755,
+       "format": "zip",
+       "unpacked_bytes": 18479,
+       "into": "python/Lib/site-packages"
+      },
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/e9/44/75a9c9421471a6c4805dbf2356f7c181a29c1879239abab1ea2cc8f38b40/sniffio-1.3.1-py3-none-any.whl"
+       ],
+       "sha256": "2f6da418d1f1e0fddd844478f41680e794e6051915791a034ff65e5f100525a2",
+       "bytes": 10235,
+       "format": "zip",
+       "unpacked_bytes": 22921,
+       "into": "python/Lib/site-packages"
+      },
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/d9/e0/5b8bd393f27f4a62461c5cf2479c75a2cc2ffa330976f9f00f5f6e4f50eb/sse_starlette-2.2.1-py3-none-any.whl"
+       ],
+       "sha256": "6410a3d3ba0c89e7675d4c273a301d64649c03a5ef1ca101f10b47f895fd0e99",
+       "bytes": 10120,
+       "format": "zip",
+       "unpacked_bytes": 22128,
+       "into": "python/Lib/site-packages"
+      },
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/a0/4b/528ccf7a982216885a1ff4908e886b8fb5f19862d1962f56a3fce2435a70/starlette-0.46.1-py3-none-any.whl"
+       ],
+       "sha256": "77c74ed9d2720138b25875133f3a2dae6d854af2ec37dceb56aef370c1d8a227",
+       "bytes": 71995,
+       "format": "zip",
+       "unpacked_bytes": 256962,
+       "into": "python/Lib/site-packages"
+      },
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/76/42/3efaf858001d2c2913de7f354563e3a3a2f0decae3efe98427125a8f441e/typer-0.16.0-py3-none-any.whl"
+       ],
+       "sha256": "1f79bed11d4d02d4310e3c1b7ba594183bcedb0ac73b27a9e5f28f6fb5b98855",
+       "bytes": 46317,
+       "format": "zip",
+       "unpacked_bytes": 189667,
+       "into": "python/Lib/site-packages"
+      },
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/26/9f/ad63fc0248c5379346306f8668cda6e2e2e9c95e01216d2b8ffd9ff037d0/typing_extensions-4.12.2-py3-none-any.whl"
+       ],
+       "sha256": "04e5ca0351e0f3f85c6853954072df659d0d13fac324d0072316b67d7794700d",
+       "bytes": 37438,
+       "format": "zip",
+       "unpacked_bytes": 151904,
+       "into": "python/Lib/site-packages"
+      },
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/17/69/cd203477f944c353c31bade965f880aa1061fd6bf05ded0726ca845b6ff7/typing_inspection-0.4.1-py3-none-any.whl"
+       ],
+       "sha256": "389055682238f53b04f7badcb49b989835495a96700ced5dab2d8feae4b26f51",
+       "bytes": 14552,
+       "format": "zip",
+       "unpacked_bytes": 53138,
+       "into": "python/Lib/site-packages"
+      },
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/61/14/33a3a1352cfa71812a3a21e8c9bfb83f60b0011f5e36f2b1399d51928209/uvicorn-0.34.0-py3-none-any.whl"
+       ],
+       "sha256": "023dc038422502fa28a09c7a30bf2b6991512da7dcdb8fd35fe57cfc154126f4",
+       "bytes": 62315,
+       "format": "zip",
+       "unpacked_bytes": 199500,
+       "into": "python/Lib/site-packages"
+      },
+      {
+       "urls": [
+        "https://mirrors.aliyun.com/pypi/packages/fa/6e/3e955517e22cbdd565f2f8b2e73d52528b14b8bcfdb04f62466b071de847/validators-0.35.0-py3-none-any.whl"
+       ],
+       "sha256": "e8c947097eae7892cb3d26868d637f79f47b4a0554bc6b80065dfe5aac3705dd",
+       "bytes": 44712,
+       "format": "zip",
+       "unpacked_bytes": 111457,
+       "into": "python/Lib/site-packages"
+      }
+     ]
+    }
+   ],
+   "write": {
+    "python/python312._pth": "python312.zip\n.\nLib/site-packages\nimport site\n"
+   },
+   "paths": [
+    "app",
+    "app/bin"
+   ],
+   "mcp": {
+    "command": "python/python.exe",
+    "args": [
+     "-c",
+     "from cadpilot.server import main; main()",
+     "--only-text-feedback",
+     "--no-auto-audit"
+    ],
+    "env": {
+     "CADPILOT_HOME": "{profile}/cadpilot"
+    }
+   },
+   "launch": {
+    "command": "app/bin/freecad.exe",
+    "env": {
+     "FREECAD_USER_HOME": "{profile}/freecad"
+    },
+    "port": 9875
+   },
+   "note": "Usa una configuración propia: no cambia otro FreeCAD que ya tengas."
+  },
+  "drawing": {
+   "name": "CADCraft",
+   "folder": "cadcraft",
+   "packages": [
+    {
+     "name": "CADCraft 0.5.0",
+     "license": "MIT OR Apache-2.0",
+     "files": [
+      {
+       "urls": [
+        "https://github.com/storytold/cadcraft/releases/download/v0.5.0/cadcraft-0.5.0-windows-x64-portable.zip"
+       ],
+       "sha256": "ce849d6ad1145a492b9b04bdab0ff36ee0e1cf72410d5e3a491ad006ff125614",
+       "bytes": 21587357,
+       "format": "zip",
+       "unpacked_bytes": 55645505,
+       "root": "cadcraft-0.5.0-windows-x64-portable/"
+      }
+     ]
+    }
+   ],
+   "paths": [
+    "."
+   ],
+   "launch": {
+    "command": "cadcraft.exe"
+   }
+  },
+  "arduino": {
+   "name": "Arduino CLI",
+   "folder": "arduino",
+   "packages": [
+    {
+     "name": "Arduino CLI 1.5.1",
+     "license": "GPL-3.0-only",
+     "files": [
+      {
+       "urls": [
+        "https://github.com/arduino/arduino-cli/releases/download/v1.5.1/arduino-cli_1.5.1_Windows_64bit.zip",
+        "https://downloads.arduino.cc/arduino-cli/arduino-cli_1.5.1_Windows_64bit.zip"
+       ],
+       "sha256": "fabe42e0eb04d00e776a66178299ff95a46c623dbc260f997e58fd514853dd40",
+       "bytes": 17965819,
+       "format": "zip",
+       "unpacked_bytes": 37766477
+      }
+     ]
+    }
+   ],
+   "paths": [
+    "."
+   ],
+   "note": "El soporte de cada placa se descarga aparte cuando apruebes el primer proyecto que lo necesite."
+  },
+  "agent": {
+   "name": "Arduino Agent",
+   "folder": "agent",
+   "packages": [
+    {
+     "name": "Arduino Agent 0.7.1",
+     "license": "AGPL-3.0-or-later",
+     "files": [
+      {
+       "urls": [
+        "https://github.com/mixelpixx/Arduino-Agent/releases/download/v0.7.1/arduino-agent-windows.zip"
+       ],
+       "sha256": "a02ccf9fb97fa1e88b421ace4387bb5d912abe622152fcef2a9b89cae2603f58",
+       "bytes": 217376673,
+       "format": "zip",
+       "unpacked_bytes": 554048043
+      }
+     ]
+    }
+   ],
+   "paths": [
+    "resources/app/lib/backend/resources"
+   ],
+   "launch": {
+    "command": "Arduino Agent.exe",
+    "port": 3847
+   }
+  },
+  "kicad": {
+   "name": "KiCad",
+   "folder": "kicad",
+   "packages": [
+    {
+     "name": "Konnect 0.13.0 (conexión con KiCad)",
+     "license": "AGPL-3.0-only",
+     "files": [
+      {
+       "urls": [
+        "https://github.com/mixelpixx/Konnect/releases/download/v0.13.0/konnect-v0.13.0-x86_64-pc-windows-msvc.zip"
+       ],
+       "sha256": "9099ad41becbfdbd00263af827a9ebab10d5732a6e42e8dfcff9a1a07dc1f089",
+       "bytes": 13354938,
+       "format": "zip",
+       "unpacked_bytes": 35495424
+      }
+     ]
+    },
+    {
+     "name": "KiCad 10.0.7",
+     "license": "GPL-3.0-or-later",
+     "provides": "kicad-cli.exe",
+     "files": [
+      {
+       "urls": [
+        "https://kicad-downloads.s3.cern.ch/windows/stable/kicad-10.0.7-x86_64.exe"
+       ],
+       "sha256": "ce3881b6a9188eb34ac1ebaaec7651149e8a025206410addfb11a1a9656ecf95",
+       "bytes": 968953784,
+       "format": "installer",
+       "unpacked_bytes": 0
+      }
+     ]
+    }
+   ],
+   "paths": [
+    "."
+   ]
+  },
+  "slice": {
+   "name": "OrcaSlicer",
+   "folder": "orca",
+   "packages": [
+    {
+     "name": "OrcaSlicer 2.4.2",
+     "license": "AGPL-3.0-only",
+     "files": [
+      {
+       "urls": [
+        "https://github.com/OrcaSlicer/OrcaSlicer/releases/download/v2.4.2/OrcaSlicer_Windows_V2.4.2_x64_portable.zip"
+       ],
+       "sha256": "feba3009dfb9d268779cca5758a1a5bc3b7d0722bf8fa48d5c57340de975d6be",
+       "bytes": 171367668,
+       "format": "zip",
+       "unpacked_bytes": 390329357
+      }
+     ]
+    }
+   ],
+   "paths": [
+    "."
+   ],
+   "launch": {
+    "command": "orca-slicer.exe"
+   }
+  },
+  "tshark": {
+   "name": "TShark",
+   "folder": "tshark",
+   "packages": [
+    {
+     "name": "Wireshark 4.6.9",
+     "license": "GPL-2.0-or-later",
+     "provides": "tshark.exe",
+     "files": [
+      {
+       "urls": [
+        "https://2.na.dl.wireshark.org/win64/Wireshark-4.6.9-x64.exe",
+        "https://2.na.dl.wireshark.org/win64/all-versions/Wireshark-4.6.9-x64.exe",
+        "https://1.eu.dl.wireshark.org/win64/all-versions/Wireshark-4.6.9-x64.exe"
+       ],
+       "sha256": "bf9b5ce8a89f244c376a9b1a946276eaa06463dde3e33069a34d7f102f5878cf",
+       "bytes": 97931232,
+       "format": "installer",
+       "unpacked_bytes": 0
+      }
+     ]
+    }
+   ],
+   "paths": []
+  },
+  "usbpcap": {
+   "name": "USBPcap",
+   "folder": "usbpcap",
+   "packages": [
+    {
+     "name": "USBPcap 1.5.4.0",
+     "license": "GPL-2.0-only, BSD-2-Clause",
+     "provides": "USBPcapCMD.exe",
+     "files": [
+      {
+       "urls": [
+        "https://github.com/desowin/usbpcap/releases/download/1.5.4.0/USBPcapSetup-1.5.4.0.exe"
+       ],
+       "sha256": "87a7edf9bbbcf07b5f4373d9a192a6770d2ff3add7aa1e276e82e38582ccb622",
+       "bytes": 195040,
+       "format": "installer",
+       "unpacked_bytes": 0
+      }
+     ]
+    }
+   ],
+   "paths": [],
+   "note": "Instala un controlador de Windows y puede pedir un reinicio."
+  },
+  "serial": {
+   "name": "pySerial",
+   "folder": "pyserial",
+   "packages": [
+    {
+     "name": "Python 3.12.10 (privado)",
+     "license": "PSF-2.0",
+     "files": [
+      {
+       "urls": [
+        "https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip"
+       ],
+       "sha256": "4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3",
+       "bytes": 11133606,
+       "format": "zip",
+       "unpacked_bytes": 22501299,
+       "into": "python"
+      }
+     ]
+    },
+    {
+     "name": "pySerial 3.5",
+     "license": "BSD-3-Clause",
+     "files": [
+      {
+       "urls": [
+        "https://files.pythonhosted.org/packages/07/bc/587a445451b253b285629263eb51c2d8e9bcea4fc97826266d186f96f558/pyserial-3.5-py2.py3-none-any.whl"
+       ],
+       "sha256": "c4451db6ba391ca6ca299fb3ec7bae67a5c55dde170964c7a14ceefec02f2cf0",
+       "bytes": 90585,
+       "format": "zip",
+       "unpacked_bytes": 321380,
+       "into": "python/Lib/site-packages"
+      }
+     ]
+    }
+   ],
+   "write": {
+    "python/python312._pth": "python312.zip\n.\nLib/site-packages\nimport site\n"
+   },
+   "paths": [
+    "python"
+   ]
+  }
+ }
+}

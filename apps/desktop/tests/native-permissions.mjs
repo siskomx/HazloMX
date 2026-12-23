@@ -16,7 +16,7 @@ await new Promise(resolve => listener.listen(0, "127.0.0.1", resolve));
 const port = listener.address().port;
 await new Promise(resolve => listener.close(resolve));
 const child = spawn(path.resolve(executable), [], { windowsHide: true, stdio: ["ignore", "ignore", "pipe"],
-  env: { ...process.env, HAZLOMEXA_SMOKE_PROJECT: project, WEBVIEW2_USER_DATA_FOLDER: path.join(root, "webview"), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` } });
+  env: { ...process.env, HAZLOMEXA_SMOKE_PROJECT: project, WEBVIEW2_USER_DATA_FOLDER: path.join(root, "webview"), HAZLOMEXA_SMOKE_DEBUG_PORT: String(port) } });
 let output = ""; child.stderr.on("data", chunk => { output = (output + chunk).slice(-4000); });
 // Tells an app that stopped from a WebView2 that never opened its debugging port.
 const startup = async () => {

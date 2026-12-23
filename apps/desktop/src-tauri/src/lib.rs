@@ -58,7 +58,6 @@ pub mod native_setup;
 pub mod serial_diagnostics;
 
 #[cfg(windows)]
-pub mod diagnostic_downloads;
 
 #[cfg(windows)]
 mod diagnostic_cli;
@@ -66,6 +65,7 @@ mod diagnostic_cli;
 mod hardware_guard;
 
 #[cfg(windows)]
+pub mod program_setup;
 mod program_tools;
 
 #[cfg(windows)]

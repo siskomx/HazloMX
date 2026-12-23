@@ -54,11 +54,15 @@ try {
       window.calls.push({ command, args });
       if ((command === "get_snapshot" || command === "detect_clients")) return copy();
       if (command === "connect_native_tools") {args.events.onmessage(crypto.randomUUID());if(args.automatic&&!window.autoNativeInstalled&&!window.preparedPrograms?.includes(args.program)) throw "No se encontraron herramientas compatibles instaladas.";snapshot.program_route=null;return {connection_id:"native-connection",catalog_sha256:"d".repeat(64),transport:args.mcp ? "mcp" : "cli",tools:[{name:"program_owned_tool"},{name:"observe_native_state"}]};}
-      if (command === "prepare_diagnostic_tool") {
+      if (command === "program_offer") {
+        const missing=!window.preparedPrograms?.includes(args.program),installer=args.program!=="serial";
+        return ["tshark","usbpcap","serial"].includes(args.program) ? {program:args.program,name:args.program,installed:!missing,items:missing?[{name:args.program,license:"GPL",source:"example.org",bytes:2e6,installer}]:[],download_bytes:2e6,disk_bytes:0,folder:"C:\\owned\\apps",note:null,can_open:false,open_required:false,removable:false} : null;
+      }
+      if (command === "install_program") {
         args.events.onmessage(crypto.randomUUID());
-        if(window.prepareCancelled) throw "Preparación detenida.";
+        if(window.prepareCancelled) throw "Instalación detenida.";
         if(args.program==="serial") window.preparedPrograms=[...(window.preparedPrograms??[]),args.program];
-        return args.program==="serial" ? "pySerial preparado en entorno privado." : "Instalador oficial verificado abierto; completa sus opciones.";
+        return args.program!=="serial";
       }
       if (command === "disconnect_native_tools") {snapshot.program_route=null;return;}
       if (command === "install_agent_companion") {
@@ -223,7 +227,7 @@ try {
     assert.equal(JSON.parse(reconnected.args.prompt).desktop_context.native_tools.connection_id,"native-connection");
     assert.equal(JSON.parse(reconnected.args.prompt).desktop_context.document_scope,"device_diagnostics");
     await page.evaluate(()=>{window.autoNativeInstalled=false;});
-    assert.equal(await page.evaluate(()=>window.calls.filter(call=>call.command==="prepare_diagnostic_tool").length),0);
+    assert.equal(await page.evaluate(()=>window.calls.filter(call=>call.command==="install_program").length),0);
     assert.equal(await page.evaluate(() => window.approvals), 0);
     await page.locator("#setup").click();
   }
@@ -977,12 +981,12 @@ try {
   for(const program of ["tshark","usbpcap","serial"]) {
     await page.locator("#program").selectOption(program);await page.locator("#send:enabled").waitFor();
     await page.evaluate(()=>{window.prepareCancelled=true;});
-    await page.locator("#program-actions button").filter({hasText:/Descargar/}).click();await page.locator("#send:enabled").waitFor();
-    assert.match(await page.locator("#error").innerText(),/Preparación detenida/);
+    await page.locator("#approve-install:enabled").click();await page.locator("#send:enabled").waitFor();
+    assert.match(await page.locator("#error").innerText(),/Instalación detenida/);
     assert.equal(await page.getByRole("button",{name:"Desconectar herramientas nativas",exact:true}).count(),0);
     await page.evaluate(()=>{window.prepareCancelled=false;});
-    await page.locator("#program-actions button").filter({hasText:/Descargar/}).click();await page.locator("#send:enabled").waitFor();
-    const prepared=await page.evaluate(()=>window.calls.filter(c=>c.command==="prepare_diagnostic_tool").at(-1));
+    await page.locator("#approve-install:enabled").click();await page.locator("#send:enabled").waitFor();
+    const prepared=await page.evaluate(()=>window.calls.filter(c=>c.command==="install_program").at(-1));
     assert.equal(prepared.args.program,program);
     if(program!=="serial") {
       assert.equal(await page.getByRole("button",{name:"Desconectar herramientas nativas",exact:true}).count(),0,"Downloading installer claimed a connection");

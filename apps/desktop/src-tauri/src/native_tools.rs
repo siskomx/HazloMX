@@ -938,7 +938,7 @@ impl Connection {
         Ok(result)
     }
     #[cfg(test)]
-    fn call(&self, call: &Call, cancel: Arc<AtomicBool>) -> Result<Value, String> {
+    pub(crate) fn call(&self, call: &Call, cancel: Arc<AtomicBool>) -> Result<Value, String> {
         self.call_permitted(call,cancel,None)
     }
     fn call_permitted(&self, call:&Call,cancel:Arc<AtomicBool>,permit:Option<MutexGuard<'_,()>>)->Result<Value,String>{

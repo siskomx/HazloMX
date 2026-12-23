@@ -6,6 +6,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         host_tools::{HostTools, McpTools, Program},
         jobs::Workflow,
         native_setup::{self, Setup},
+        program_setup::{self, Outcome},
         project::{Phase, Project},
     };
     use serde_json::{json, Value};
@@ -31,31 +32,25 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         data.join("program-locations/portable-folders.json"),
         serde_json::to_vec(&json!({"tshark":[args[1].parent()],"usbpcap":[args[2].parent()]}))?,
     )?;
-    for program in [Program::Tshark, Program::Usbpcap] {
-        let installer = hazlomexa::diagnostic_downloads::prepare(
-            program,
-            &data,
-            Arc::new(AtomicBool::new(false)),
-        )
-        .await?
-        .unwrap();
-        assert!(installer.is_file());
-        assert_eq!(
-            Some(installer),
-            hazlomexa::diagnostic_downloads::prepare(
+    let install = |program| {
+        let data = &data;
+        async move {
+            program_setup::install(
                 program,
-                &data,
-                Arc::new(AtomicBool::new(false))
+                data,
+                &|_| false,
+                Arc::new(AtomicBool::new(false)),
+                Arc::new(|_| {}),
             )
-            .await?
-        );
+            .await
+        }
+    };
+    for program in [Program::Tshark, Program::Usbpcap] {
+        let first = install(program).await?;
+        assert!(matches!(&first, Outcome::Open(installer) if installer.is_file()));
+        assert_eq!(first, install(program).await?);
     }
-    hazlomexa::diagnostic_downloads::prepare(
-        Program::Serial,
-        &data,
-        Arc::new(AtomicBool::new(false)),
-    )
-    .await?;
+    assert_eq!(install(Program::Serial).await?, Outcome::Ready);
     let project = root.join("project");
     std::fs::create_dir_all(&project)?;
     // One owned Ethernet/IPv4/UDP packet, no network traffic is collected.
