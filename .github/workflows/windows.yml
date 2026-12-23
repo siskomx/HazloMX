@@ -112,3 +112,45 @@ jobs:
             Write-Host "::endgroup::"
           }
           if ($failed) { Write-Host "::error::Failed: $($failed -join ', ')"; exit 1 }
+
+  # An unsigned build for people to try. It exists only when every other check passed.
+  installer:
+    name: Test installer
+    needs: [rust, desktop, interface]
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+          architecture: x64
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cargo/registry
+          key: installer-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+      - run: npm ci --prefix apps/desktop
+      - name: Build the installer
+        run: npm run package --prefix apps/desktop
+      - name: Install, start, update and uninstall
+        run: |
+          $installer = @(Get-ChildItem target/release/bundle/nsis/*-setup.exe)
+          if ($installer.Count -ne 1) { throw "Expected one installer, found $($installer.Count)" }
+          $project = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/installer-project"
+          '{}' | Set-Content "$project/hazlomx.json"
+          python apps/desktop/tests/installer-smoke.py $installer[0].FullName $project.FullName
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Get-FileHash $installer[0].FullName | Format-List
+      - uses: actions/upload-artifact@v7
+        with:
+          name: hazlo-mexa-test-installer
+          path: target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+          retention-days: 14
