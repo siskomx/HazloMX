@@ -27,7 +27,8 @@ review, and supplied to the AI. [Save-folder acceptance](docs/research/save-fold
 covers real native saving without a folder correction and the updated installer.
 
 Start with the [quickstart](docs/quickstart.md). Installed Codex and Claude Code
-clients are detected automatically; manual selection remains available. Real
+clients are detected automatically, and Hazlo can install either one and guide the
+sign-in when it is missing; manual selection remains available. Real
 signed-in Claude conversations and the [Codex native chat test](docs/research/codex-real-chat-2026-10-17.md)
 now pass. Image references support identification
 and reconstruction with a vision-capable connection; Rea supplies native

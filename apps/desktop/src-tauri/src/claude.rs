@@ -292,7 +292,8 @@ pub fn identify(executable: std::path::PathBuf) -> Result<Runtime, String> {
         executable.parent().ok_or("Falta la carpeta de Claude.")?,
         &environment(),
         std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
-        std::time::Duration::from_secs(10),
+        // Security software scans a new program of this size before its first start.
+        std::time::Duration::from_secs(45),
     )
     .map_err(|e| e.to_string())?;
     if result.exit_code != Some(0)
@@ -306,6 +307,132 @@ pub fn identify(executable: std::path::PathBuf) -> Result<Runtime, String> {
         sha256: hash,
         version: String::from_utf8_lossy(&result.stdout).trim().trim_end_matches(" (Claude Code)").into(),
     })
+}
+/// Accounts are checked and connected with the pinned version, without replacing it.
+fn account_environment() -> std::collections::BTreeMap<OsString, OsString> {
+    let mut variables = environment();
+    variables.insert("DISABLE_AUTOUPDATER".into(), "1".into());
+    variables
+}
+fn reported_sign_in(stdout: &[u8]) -> Option<bool> {
+    serde_json::from_slice::<serde_json::Value>(stdout).ok()?["loggedIn"].as_bool()
+}
+/// Asks the client itself; its credentials are never read. None when it gives no clear answer.
+pub fn signed_in(runtime: &Runtime) -> Option<bool> {
+    if fingerprint(&runtime.executable).ok()? != runtime.sha256 {
+        return None;
+    }
+    let result = crate::process::run_owned(
+        &runtime.executable,
+        &["auth".into(), "status".into(), "--json".into()],
+        runtime.executable.parent()?,
+        &account_environment(),
+        std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        std::time::Duration::from_secs(20),
+    )
+    .ok()?;
+    reported_sign_in(&result.stdout)
+}
+pub fn login_url(value: &str) -> Result<String, String> {
+    let url = reqwest::Url::parse(value).map_err(|_| "Claude devolvió un enlace de inicio de sesión no válido.")?;
+    if value.len() > 8192
+        || url.scheme() != "https"
+        || !matches!(url.host_str(), Some("claude.com" | "claude.ai" | "platform.claude.com"))
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.fragment().is_some()
+        || url.port().is_some_and(|port| port != 443)
+    {
+        return Err("Claude devolvió un enlace fuera del inicio de sesión oficial.".into());
+    }
+    Ok(url.into())
+}
+/// The code a browser shows when it cannot return to the client by itself.
+pub fn login_code(value: &str) -> Result<String, String> {
+    let value = value.trim();
+    if value.is_empty() || value.len() > 2048 || !value.bytes().all(|b| b.is_ascii_graphic()) {
+        return Err("Pega el código completo que muestra el navegador.".into());
+    }
+    Ok(value.into())
+}
+/// A complete line only: the address could still be arriving.
+fn printed_url(output: &[u8]) -> Option<Result<String, String>> {
+    let complete = &output[..output.iter().rposition(|b| *b == b'\n')?];
+    let text = String::from_utf8_lossy(complete);
+    let word = text.split_whitespace().find(|word| word.starts_with("https://"))?;
+    Some(login_url(word))
+}
+/// Claude Code opens the browser and stores its own credentials; Hazlo only sees the official link.
+pub async fn authenticate(
+    runtime: Runtime,
+    mut codes: tokio::sync::mpsc::Receiver<String>,
+    cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    mut emit: impl FnMut(String),
+) -> Result<(), String> {
+    use std::{process::Stdio, sync::atomic::Ordering, time::Duration};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let folder = runtime.executable.parent().ok_or("Falta la carpeta de Claude.")?.to_owned();
+    let _lineage = crate::project::pin_lineage(&folder).map_err(|e| e.to_string())?;
+    let _executable = crate::kicad_project::open_regular(&runtime.executable, 512 * 1024 * 1024)?;
+    let (checked, expected) = (runtime.executable.clone(), runtime.sha256.clone());
+    if tokio::task::spawn_blocking(move || fingerprint(&checked)).await.map_err(|e| e.to_string())?? != expected {
+        return Err("Claude cambió. Selecciónalo de nuevo.".into());
+    }
+    let mut command = tokio::process::Command::new(&runtime.executable);
+    command
+        .args(["auth", "login", "--claudeai"])
+        .current_dir(&folder)
+        .env_clear()
+        .envs(account_environment())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true);
+    #[cfg(windows)]
+    command.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
+    // Not in a job: the browser can start from this process and must stay open afterwards.
+    let mut child = command.spawn().map_err(|_| "No se pudo abrir Claude Code para iniciar sesión.")?;
+    let mut input = child.stdin.take().ok_or("Claude no acepta el inicio de sesión.")?;
+    let mut output = child.stdout.take().ok_or("Claude no acepta el inicio de sesión.")?;
+    let work = async {
+        let (mut text, mut chunk, mut found, mut accepting) = (Vec::new(), [0u8; 4096], false, true);
+        let mut reading = true;
+        // The browser can keep the output open, so the client's own exit decides.
+        let status = loop {
+            tokio::select! {
+                status = child.wait() => break status.map_err(|_| "No se pudo completar el inicio de sesión de Claude.")?,
+                count = output.read(&mut chunk), if reading => {
+                    let count = count.map_err(|_| "No se pudo leer la respuesta de Claude.")?;
+                    reading = count > 0;
+                    if !found {
+                        text.extend_from_slice(&chunk[..count]);
+                        if text.len() > 65536 { return Err("Claude produjo una respuesta de conexión no compatible.".to_string()); }
+                        if let Some(url) = printed_url(&text) { found = true; emit(url?); }
+                    }
+                }
+                code = codes.recv(), if accepting => match code {
+                    Some(code) => input.write_all(format!("{code}\n").as_bytes()).await.map_err(|_| "Claude ya no espera un código. Vuelve a conectar.")?,
+                    None => accepting = false,
+                },
+            }
+        };
+        if status.success() { Ok(()) } else { Err("Claude no completó el inicio de sesión. Vuelve a conectar para reintentar.".into()) }
+    };
+    let interrupted = async {
+        while !cancelled.load(Ordering::SeqCst) {
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    };
+    let result = tokio::select! {
+        _ = interrupted => Err("Conexión detenida.".into()),
+        response = tokio::time::timeout(Duration::from_secs(600), work) => response.unwrap_or_else(|_| Err("El inicio de sesión de Claude caducó. Vuelve a conectar para reintentar.".into())),
+    };
+    let _ = child.kill().await;
+    result?;
+    match tokio::task::spawn_blocking(move || signed_in(&runtime)).await {
+        Ok(Some(true)) => Ok(()),
+        _ => Err("Claude no confirmó una cuenta conectada.".into()),
+    }
 }
 pub async fn run(
     mut request: TurnRequest,
@@ -440,6 +567,25 @@ mod tests {
     }
     fn line(value: Value) -> Vec<u8> {
         format!("{value}\n").into_bytes()
+    }
+    #[test]
+    fn sign_in_uses_official_links_and_only_clear_answers() {
+        assert_eq!(reported_sign_in(b"{\n  \"loggedIn\": false,\n  \"authMethod\": \"none\"\n}"), Some(false));
+        assert_eq!(reported_sign_in(br#"{"loggedIn":true}"#), Some(true));
+        for unclear in [&b""[..], b"error: unknown command", br#"{"loggedIn":"yes"}"#, b"[]"] {
+            assert_eq!(reported_sign_in(unclear), None);
+        }
+        let printed = b"Opening browser to sign in\xe2\x80\xa6\nIf the browser didn't open, visit: https://claude.com/cai/oauth/authorize?code=true&state=a";
+        assert!(printed_url(printed).is_none(), "An incomplete address was used");
+        let complete = [&printed[..], b"b\nPaste code here if prompted > "].concat();
+        assert_eq!(printed_url(&complete).unwrap().unwrap(), "https://claude.com/cai/oauth/authorize?code=true&state=ab");
+        for url in ["http://claude.com/x", "https://claude.com.example.org/x", "https://user@claude.com/x", "https://claude.com:444/x", "https://claude.com/#x"] {
+            assert!(login_url(url).is_err(), "{url}");
+        }
+        assert_eq!(login_code(" abc#def \n").unwrap(), "abc#def");
+        for code in ["", "a b", "a\nb", "\u{e1}"] {
+            assert!(login_code(code).is_err());
+        }
     }
     #[test]
     fn utf8_chunks_terminal_and_no_duplicate_text() {

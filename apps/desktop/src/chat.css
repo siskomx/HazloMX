@@ -77,6 +77,10 @@ details > summary { cursor: pointer; font-weight: 600; }
 #install-offer p, #install-items { margin: 0 0 8px; overflow-wrap: anywhere; }
 #install-items { padding-left: 22px; font-size: 14px; line-height: 1.6; }
 #install-progress { width: 100%; accent-color: #284d40; }
+#login-code-form { margin: 0 0 10px; }
+#login-code-form label { margin: 4px 0 6px; }
+#login-code-form .actions { flex-wrap: nowrap; }
+#login-code-form button { white-space: nowrap; }
 #cancel-running { display: block; margin-bottom: 10px; }
 
 #approval { border: 2px solid #bd562c; border-radius: 12px; background: white; margin-bottom: 10px; }

@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
+import { clientSetup } from "./client-setup.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const server = await createServer({ root, server: { host: "127.0.0.1", port: 0 } });
@@ -48,8 +49,9 @@ try {
   await page.evaluate(() => {
     const snapshot = window.fixture, invoke = window.__TAURI_INTERNALS__.invoke; let id = 0; window.logins = [];
     window.__TAURI_INTERNALS__.invoke = async (command, args) => {
-      if (command === "connect_codex") { snapshot.codex_login = { id: `login-${++id}`, sequence: 1, busy: true, cancelled: false, connected: false, auth_url: null, error: null }; window.logins.push(args.events); window.calls.push(command); return structuredClone(snapshot); }
-      if (command === "cancel_codex_login") { window.calls.push(command); snapshot.codex_login = { ...snapshot.codex_login, sequence: snapshot.codex_login.sequence + 1, busy: false, cancelled: true, auth_url: null }; return structuredClone(snapshot.codex_login); }
+      if (command === "connect_client") { snapshot.codex_login = { id: `login-${++id}`, sequence: 1, busy: true, cancelled: false, connected: false, auth_url: null, error: null }; window.logins.push(args.events); window.calls.push(command); return structuredClone(snapshot); }
+      if (command === "open_login") { window.opened = [...window.opened ?? [], args.id]; return null; }
+      if (command === "cancel_login") { window.calls.push(command); snapshot.codex_login = { ...snapshot.codex_login, sequence: snapshot.codex_login.sequence + 1, busy: false, cancelled: true, auth_url: null }; return structuredClone(snapshot.codex_login); }
       return invoke(command, args);
     };
     window.loginEvent = (attempt, change) => { const view = { ...snapshot.codex_login, id: `login-${attempt}`, ...change }; if (attempt === id) snapshot.codex_login = view; window.logins[attempt - 1].onmessage(structuredClone(view)); };
@@ -59,6 +61,7 @@ try {
   await page.locator("#connection-check").getByRole("button", { name: "Conectar cuenta", exact: true }).click();
   await page.evaluate(() => window.loginEvent(1, { sequence: 2, auth_url: "https://auth.openai.com/oauth/authorize?state=fixture" }));
   await page.locator("#open-login").waitFor();
+  assert.deepEqual(await page.evaluate(() => window.opened), ["login-1"], "The browser did not open once for this sign-in");
   await page.locator("#cancel-login").click();
   await page.locator("#open-login").waitFor({ state: "hidden" });
   await page.locator("#connect-account:enabled").click();
@@ -71,6 +74,7 @@ try {
   await page.locator("#recheck").click();
   await page.locator("#connection-check").filter({ hasText: "cuenta conectada" }).waitFor();
   assert.deepEqual(await page.locator("#program optgroup").evaluateAll(groups => groups.map(group => [group.label, group.children.length])), [["Diseño", 2], ["Electrónica", 3], ["Impresión 3D", 1], ["Avanzado · análisis y diagnóstico", 4]]);
+  await clientSetup(browser, url);
   await page.keyboard.press("Escape");
   assert.equal(await page.locator("#side").isVisible(), false, "Escape did not close the side panel");
   await page.locator("#open-history").click();
@@ -166,7 +170,7 @@ try {
   });
   await send("Quiero una pieza");
   await page.locator("#approve-install:enabled").waitFor();
-  assert.match(await page.locator("#install-offer").innerText(), /¿Instalar FreeCAD\?[\s\S]*418 MB de github\.com · licencia MIT <img[\s\S]*AppData[\s\S]*2,4 GB[\s\S]*Hazlo abre FreeCAD[\s\S]*configuración propia/);
+  assert.match(await page.locator("#install-offer").innerText(), /¿Instalar FreeCAD\?[\s\S]*418 MB de github\.com · licencia: MIT <img[\s\S]*AppData[\s\S]*2,4 GB[\s\S]*Hazlo abre FreeCAD[\s\S]*configuración propia/);
   assert.equal(await page.locator("#install-offer img").count(), 0);
   assert.equal(await page.evaluate(() => window.installs.length), 0, "The AI's choice installed a program without the person's approval");
   for (const size of [{ width: 800, height: 650 }, { width: 1150, height: 820 }]) {

@@ -3,6 +3,7 @@
 mod desktop_codex;
 mod desktop_ollama;
 
+use hazlomexa::program_setup::App;
 use hazlomexa::{
     agent, claude, codex,
     host_tools::{
@@ -30,7 +31,8 @@ struct AppState {
     client_issues: Mutex<hazlomexa::client_discovery::Issues>,
     claude: Mutex<Option<claude::Runtime>>,
     codex: Mutex<Option<codex::Runtime>>,
-    codex_login: Arc<Mutex<Option<desktop_codex::Login>>>,
+    codex_login: desktop_codex::LoginSlot,
+    claude_login: desktop_codex::LoginSlot,
     // shortcut: native thread IDs last one run; persist only after account-bound restart resume passes.
     codex_session: Mutex<Option<(hazlomexa::jobs::ConversationScope, Uuid, Option<String>)>>,
     chat: Arc<Mutex<Option<ChatTurn>>>,
@@ -87,6 +89,7 @@ struct DesktopSnapshot {
     claude: Option<claude::Runtime>,
     codex: Option<codex::Runtime>,
     codex_login: Option<desktop_codex::LoginView>,
+    claude_login: Option<desktop_codex::LoginView>,
     chat: Option<ChatView>,
     claude_conversation_ready: bool,
     codex_conversation_ready: bool,
@@ -138,12 +141,8 @@ fn snapshot(state: &AppState) -> Result<DesktopSnapshot, String> {
         orca: state.workflow.orca_runtime()?,
         claude: state.claude.lock().map_err(|e| e.to_string())?.clone(),
         codex: state.codex.lock().map_err(|e| e.to_string())?.clone(),
-        codex_login: state
-            .codex_login
-            .lock()
-            .map_err(|e| e.to_string())?
-            .as_ref()
-            .map(|login| login.view.clone()),
+        codex_login: desktop_codex::login_view(&state.codex_login)?,
+        claude_login: desktop_codex::login_view(&state.claude_login)?,
         chat: state
             .chat
             .lock()
@@ -156,9 +155,9 @@ fn snapshot(state: &AppState) -> Result<DesktopSnapshot, String> {
 }
 
 #[tauri::command]
-async fn detect_clients(state: State<'_, AppState>) -> Result<DesktopSnapshot, String> {
+async fn detect_clients(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<DesktopSnapshot, String> {
     if desktop_codex::agent_busy(&state)? { return snapshot(&state); }
-    let (codex, claude, issues) = tauri::async_runtime::spawn_blocking(hazlomexa::client_discovery::discover)
+    let (codex, claude, issues) = tauri::async_runtime::spawn_blocking({ let data = data_folder(&app)?; move || hazlomexa::client_discovery::discover(Some(&data)) })
         .await.map_err(|_| "No se pudo comprobar los clientes instalados.")?;
     *state.client_issues.lock().map_err(|e| e.to_string())? = issues;
     if !desktop_codex::agent_busy(&state)? {
@@ -167,6 +166,7 @@ async fn detect_clients(state: State<'_, AppState>) -> Result<DesktopSnapshot, S
         let mut selected = state.claude.lock().map_err(|e| e.to_string())?;
         if selected.is_none() { *selected = claude; }
     }
+    desktop_codex::check_accounts(&app, &state).await?;
     snapshot(&state)
 }
 
@@ -197,20 +197,23 @@ fn data_folder(app:&tauri::AppHandle)->Result<PathBuf,String> {
 }
 /// Describes what is missing and where it comes from. Contacts nobody.
 #[tauri::command]
-async fn program_offer(state:State<'_,AppState>,program:hazlomexa::host_tools::Program)->Result<Option<hazlomexa::program_setup::Offer>,String> {
-    let tools=state.tools.clone();
-    tauri::async_runtime::spawn_blocking(move||tools.installation_offer(program)).await.map_err(|_|"No se pudo comprobar la instalación.")?
+async fn program_offer(app:tauri::AppHandle,state:State<'_,AppState>,program:App)->Result<Option<hazlomexa::program_setup::Offer>,String> {
+    let (tools,data)=(state.tools.clone(),data_folder(&app)?);
+    tauri::async_runtime::spawn_blocking(move||match program {
+        App::Program(program)=>tools.installation_offer(program),
+        App::Client(_)=>Ok(hazlomexa::program_setup::offer(program,&data,&|_|false)),
+    }).await.map_err(|_|"No se pudo comprobar la instalación.")?
 }
 /// Runs only from the person's button. Returns true when a publisher's installer was opened for them.
 #[tauri::command]
-async fn install_program(app:tauri::AppHandle,state:State<'_,AppState>,program:hazlomexa::host_tools::Program,events:Channel<Uuid>,progress:Channel<hazlomexa::program_setup::Progress>)->Result<bool,String> {
+async fn install_program(app:tauri::AppHandle,state:State<'_,AppState>,program:App,events:Channel<Uuid>,progress:Channel<hazlomexa::program_setup::Progress>)->Result<bool,String> {
     use hazlomexa::program_setup::{self,Outcome};
     let inspection=source_inspection(&state)?;
     events.send(inspection.id).map_err(|_|"La instalación perdió su conversación.")?;
     let data=data_folder(&app)?;
-    let present=|executable:&str|hazlomexa::native_setup::present(program,&data,executable);
+    let present=|executable:&str|matches!(program,App::Program(program) if hazlomexa::native_setup::present(program,&data,executable));
     let outcome=program_setup::install(program,&data,&present,inspection.cancelled.clone(),Arc::new(move|step|{let _=progress.send(step);})).await?;
-    if program==hazlomexa::host_tools::Program::Freecad && !state.freecad.lock().map_err(|e|e.to_string())?.is_file() {
+    if program==App::Program(hazlomexa::host_tools::Program::Freecad) && !state.freecad.lock().map_err(|e|e.to_string())?.is_file() {
         if let Some(reader)=installed_freecad(&data) {
             state.workflow.set_executable(reader.clone())?;
             *state.freecad.lock().map_err(|e|e.to_string())?=reader;
@@ -230,11 +233,22 @@ fn open_program(app:tauri::AppHandle,program:hazlomexa::host_tools::Program)->Re
     hazlomexa::program_setup::open(program,&data_folder(&app)?)
 }
 #[tauri::command]
-async fn remove_program(app:tauri::AppHandle,state:State<'_,AppState>,program:hazlomexa::host_tools::Program)->Result<(),String> {
+async fn remove_program(app:tauri::AppHandle,state:State<'_,AppState>,program:App)->Result<(),String> {
+    use hazlomexa::program_setup::Client;
     let _inspection=source_inspection(&state)?;
-    // A connected server keeps its own files open.
-    state.tools.disconnect_native_tools()?;
     let data=data_folder(&app)?;
+    match program {
+        // A connected server keeps its own files open.
+        App::Program(_)=>state.tools.disconnect_native_tools()?,
+        App::Client(client)=>{
+            // Forget the copy first: another installed client can take its place when detecting again.
+            let own=|executable:&std::path::Path|executable.starts_with(data.join("apps"));
+            match client {
+                Client::Codex=>{let mut selected=state.codex.lock().map_err(|e|e.to_string())?;if selected.as_ref().is_some_and(|r|own(&r.executable)){*selected=None;*state.codex_session.lock().map_err(|e|e.to_string())?=None;*state.codex_login.lock().map_err(|e|e.to_string())?=None;}}
+                Client::Claude=>{let mut selected=state.claude.lock().map_err(|e|e.to_string())?;if selected.as_ref().is_some_and(|r|own(&r.executable)){*selected=None;*state.chat_session.lock().map_err(|e|e.to_string())?=None;*state.claude_login.lock().map_err(|e|e.to_string())?=None;}}
+            }
+        }
+    }
     tauri::async_runtime::spawn_blocking(move||hazlomexa::program_setup::remove(program,&data)).await.map_err(|_|"No se pudo quitar la copia.")?
 }
 fn installed_freecad(data:&std::path::Path)->Option<PathBuf> {
@@ -328,8 +342,9 @@ async fn select_claude(
     {
         return Err("Detén la conversación antes de cambiar Claude.".into());
     }
+    let window = app.clone();
     let runtime = tauri::async_runtime::spawn_blocking(move || {
-        let path = app
+        let path = window
             .dialog()
             .file()
             .set_title("Selecciona Claude Code 2.1.285 o 2.1.302 · claude.exe")
@@ -352,7 +367,9 @@ async fn select_claude(
         return Err("Detén la conversación antes de cambiar Claude.".into());
     }
     *state.chat_session.lock().map_err(|e| e.to_string())? = None;
+    *state.claude_login.lock().map_err(|e| e.to_string())? = None;
     *state.claude.lock().map_err(|e| e.to_string())? = Some(runtime);
+    desktop_codex::check_accounts(&app, &state).await?;
     snapshot(&state)
 }
 #[tauri::command]
@@ -423,14 +440,7 @@ async fn start_claude_chat(
         .clone()
         .ok_or("Selecciona Claude Code e inicia sesión en su cliente antes de conversar.")?;
     let mut current = state.chat.lock().map_err(|e| e.to_string())?;
-    if current.as_ref().is_some_and(|t| t.view.busy)
-        || state
-            .codex_login
-            .lock()
-            .map_err(|e| e.to_string())?
-            .as_ref()
-            .is_some_and(|login| login.view.busy)
-    {
+    if current.as_ref().is_some_and(|t| t.view.busy) || desktop_codex::login_busy(&state)? {
         return Err("Ya hay una conversación activa.".into());
     }
     let (session, resume) = {
@@ -1185,7 +1195,7 @@ fn main() {
                 }
             let tools = Arc::new(HostTools::new(workflow.clone()));
             tools.configure_native_discovery(app.path().resource_dir()?,data.clone())?;
-            app.manage(AppState { workflow, freecad:Mutex::new(freecad), tools, client_issues:Mutex::new(Default::default()), claude:Mutex::new(None), codex:Mutex::new(None), codex_login:Arc::new(Mutex::new(None)), codex_session:Mutex::new(None), chat:Arc::new(Mutex::new(None)), chat_session:Mutex::new(None) });
+            app.manage(AppState { workflow, freecad:Mutex::new(freecad), tools, client_issues:Mutex::new(Default::default()), claude:Mutex::new(None), codex:Mutex::new(None), codex_login:Arc::new(Mutex::new(None)), claude_login:Arc::new(Mutex::new(None)), codex_session:Mutex::new(None), chat:Arc::new(Mutex::new(None)), chat_session:Mutex::new(None) });
             // Building another WebView can dispatch IPC into the already loading main window.
             #[cfg(debug_assertions)]
             if smoke_project.is_some() {
@@ -1201,7 +1211,7 @@ fn main() {
                 window.app_handle().exit(0);
             }
         })
-        .invoke_handler(tauri::generate_handler![get_snapshot, task_action, correct_chat, ensure_task_workspace, program_offer, install_program, open_program, remove_program, conversation_history, detect_clients, connect_native_tools, disconnect_native_tools, cancel_source_inspection, discover_cad_document, discover_slice, discover_live_drawing, discover_live_pcb, discover_pcb, desktop_codex::answer_codex_question, desktop_codex::select_codex, desktop_codex::connect_codex, desktop_codex::cancel_codex_login, desktop_codex::open_codex_login, desktop_codex::start_codex_chat, select_claude, start_claude_chat, desktop_ollama::start_ollama_chat, cancel_chat, discover_schematic, select_konnect, select_orca, select_project, select_freecad, select_arduino, select_cadcraft, discover_drawing, select_kicad, install_agent_companion, connect_agent, select_agent_sketch, approve_operation, cancel_job, open_artifact])
+        .invoke_handler(tauri::generate_handler![get_snapshot, task_action, correct_chat, ensure_task_workspace, program_offer, install_program, open_program, remove_program, conversation_history, detect_clients, connect_native_tools, disconnect_native_tools, cancel_source_inspection, discover_cad_document, discover_slice, discover_live_drawing, discover_live_pcb, discover_pcb, desktop_codex::answer_codex_question, desktop_codex::select_codex, desktop_codex::connect_client, desktop_codex::cancel_login, desktop_codex::open_login, desktop_codex::submit_login_code, desktop_codex::start_codex_chat, select_claude, start_claude_chat, desktop_ollama::start_ollama_chat, cancel_chat, discover_schematic, select_konnect, select_orca, select_project, select_freecad, select_arduino, select_cadcraft, discover_drawing, select_kicad, install_agent_companion, connect_agent, select_agent_sketch, approve_operation, cancel_job, open_artifact])
         .run(context).expect("Hazlo Mexa desktop could not start");
 }
 
@@ -1213,7 +1223,7 @@ mod tests {
         use std::os::windows::fs::OpenOptionsExt;
         use std::sync::atomic::Ordering;
         let root=std::env::temp_dir().join(format!("hazlo-owned-question-{}",Uuid::new_v4()));std::fs::create_dir(&root).unwrap();let project=Project::create(&root).unwrap();let freecad=root.join("FreeCADCmd.exe");let workflow=Arc::new(Workflow::new(freecad.clone(),root.join("profiles")).unwrap());workflow.select_project(project).unwrap();workflow.task_state().unwrap();
-        let state=AppState{tools:Arc::new(HostTools::new(workflow.clone())),workflow,freecad:Mutex::new(freecad),client_issues:Mutex::new(Default::default()),claude:Mutex::new(None),codex:Mutex::new(None),codex_login:Arc::new(Mutex::new(None)),codex_session:Mutex::new(None),chat:Arc::new(Mutex::new(None)),chat_session:Mutex::new(None)};
+        let state=AppState{tools:Arc::new(HostTools::new(workflow.clone())),workflow,freecad:Mutex::new(freecad),client_issues:Mutex::new(Default::default()),claude:Mutex::new(None),codex:Mutex::new(None),codex_login:Arc::new(Mutex::new(None)),claude_login:Arc::new(Mutex::new(None)),codex_session:Mutex::new(None),chat:Arc::new(Mutex::new(None)),chat_session:Mutex::new(None)};
         let scope=state.workflow.conversation_scope().unwrap().unwrap();let id=Uuid::new_v4();let question_id=Uuid::new_v4();let cancel=Arc::new(std::sync::atomic::AtomicBool::new(false));let (send,mut receive)=tokio::sync::oneshot::channel();
         let request=codex::QuestionRequest{request_id:serde_json::json!("PRIVATE_NATIVE_REQUEST"),questions:vec![codex::Question{id:"intent".into(),header:"Intent".into(),question:"MODEL_QUESTION_SENTINEL".into(),options:None,is_other:true,is_secret:false}]};
         *state.chat.lock().unwrap()=Some(ChatTurn{scope:scope.clone(),view:ChatView{provider:"codex",id,project_id:scope.project.0,sequence:1,busy:true,cancelled:false,text:String::new(),error:None,question:Some(ChatQuestion{id:question_id,questions:request.questions.clone()})},cancel:cancel.clone(),question:Some(PendingQuestion{request,_answer:send})});
@@ -1242,6 +1252,7 @@ mod tests {
             claude: Mutex::new(None),
             codex: Mutex::new(None),
             codex_login: Arc::new(Mutex::new(None)),
+            claude_login: Arc::new(Mutex::new(None)),
             codex_session: Mutex::new(None),
             chat: Arc::new(Mutex::new(None)),
             chat_session: Mutex::new(None),

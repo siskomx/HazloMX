@@ -99,7 +99,8 @@ pub fn identify(executable: std::path::PathBuf) -> Result<Runtime, String> {
         parent,
         &crate::claude::environment(),
         std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
-        std::time::Duration::from_secs(10),
+        // Security software scans a new program of this size before its first start.
+        std::time::Duration::from_secs(45),
     )
     .map_err(|e| e.to_string())?;
     if result.exit_code != Some(0)
@@ -599,10 +600,12 @@ pub fn login_url(value: &str) -> Result<String, String> {
 }
 
 /// Codex owns its login and credential storage; Hazlo receives status and an official URL.
+/// Without `start_login` it only reports whether an account is already connected.
 pub async fn authenticate(
     runtime: Runtime,
     home: std::path::PathBuf,
     directory: std::path::PathBuf,
+    start_login: bool,
     cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
     mut emit: impl FnMut(LoginView),
 ) -> Result<LoginView, String> {
@@ -637,9 +640,10 @@ pub async fn authenticate(
             &mut notifications,
         )
         .await?;
-        if account_connected(&account)? {
+        let connected = account_connected(&account)?;
+        if connected || !start_login {
             return Ok(LoginView {
-                connected: true,
+                connected,
                 auth_url: None,
             });
         }

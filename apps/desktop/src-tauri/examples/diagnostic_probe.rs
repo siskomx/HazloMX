@@ -32,11 +32,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         data.join("program-locations/portable-folders.json"),
         serde_json::to_vec(&json!({"tshark":[args[1].parent()],"usbpcap":[args[2].parent()]}))?,
     )?;
-    let install = |program| {
+    let install = |program: Program| {
         let data = &data;
         async move {
             program_setup::install(
-                program,
+                program.into(),
                 data,
                 &|_| false,
                 Arc::new(AtomicBool::new(false)),

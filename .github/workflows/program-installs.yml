@@ -9,6 +9,9 @@ on:
       - apps/desktop/src-tauri/resources/programs/**
       - apps/desktop/src-tauri/src/program_setup.rs
       - apps/desktop/src-tauri/src/native_setup.rs
+      - apps/desktop/src-tauri/src/client_discovery.rs
+      - apps/desktop/src-tauri/src/claude.rs
+      - apps/desktop/src-tauri/src/codex.rs
   workflow_dispatch:
 
 permissions:
@@ -60,7 +63,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        programs: ['freecad', 'drawing,arduino,serial', 'slice', 'agent', 'kicad']
+        programs: ['freecad', 'drawing,arduino,serial', 'slice', 'agent', 'kicad', 'clients']
     steps:
       - uses: actions/checkout@v7
         with:
@@ -77,7 +80,12 @@ jobs:
           curl.exe -sSfL -o kicad.exe $package.urls[0]
           if ((Get-FileHash kicad.exe).Hash -ne $package.sha256) { throw 'Unexpected installer' }
           Start-Process ./kicad.exe -ArgumentList '/S','/allusers' -Wait
+      # Both AI clients: installed, found, and each sign-in started without an account.
+      - name: Install the AI clients
+        if: matrix.programs == 'clients'
+        run: ./out/install-test.exe --ignored --nocapture --exact client_discovery::tests::installed_clients_start_their_sign_in
       - name: Install and connect
+        if: matrix.programs != 'clients'
         env:
           HAZLOMEXA_INSTALL_TEST: ${{ matrix.programs }}
           HAZLOMEXA_NATIVE_CONSOLE_HELPER: ${{ github.workspace }}\out\hazlomexa-tools.exe

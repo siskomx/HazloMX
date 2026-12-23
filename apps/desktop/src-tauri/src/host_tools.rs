@@ -2588,7 +2588,7 @@ mod tests {
         for id in std::env::var("HAZLOMEXA_INSTALL_TEST").expect("Name the catalog entries").split(',') {
             let program:Program=serde_json::from_value(json!(id)).unwrap();
             let started=std::time::Instant::now();
-            let outcome=runtime.block_on(program_setup::install(program,&data,&|_|true,stop(),Arc::new(|_|{}))).unwrap();
+            let outcome=runtime.block_on(program_setup::install(program.into(),&data,&|_|true,stop(),Arc::new(|_|{}))).unwrap();
             assert_eq!(outcome,Outcome::Ready);assert!(host.installation_offer(program).unwrap().unwrap().removable);
             let installed=started.elapsed();
             match host.connect_native_automatic(program,stop()) {

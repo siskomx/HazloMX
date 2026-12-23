@@ -27,6 +27,7 @@ try {
     window.__TAURI_INTERNALS__ = {transformCallback:()=>1,unregisterCallback:()=>{},invoke:async command=>{
       window.initialCalls.push(command);
       if(command==="detect_clients") { snapshot.codex={version:"0.159.2"}; snapshot.claude={version:"2.1.302"}; }
+      if(command==="program_offer")return null;
       if(!["get_snapshot","detect_clients"].includes(command)) throw Error("Initial chat dispatched an unexpected command");
       return structuredClone(snapshot);
     }};
@@ -36,7 +37,7 @@ try {
     await initialPage.locator("#open-project:enabled").waitFor({state:"attached"});
     await checkInitialChat(initialPage,await initialPage.evaluate(()=>window.__TAURI_INTERNALS__.invoke("get_snapshot")));
     assert.equal((await initialPage.evaluate(()=>window.initialCalls)).filter(command=>command==="detect_clients").length,1,"Discover clients once on startup without authentication");
-    assert((await initialPage.evaluate(()=>window.initialCalls)).every(command=>(command==="get_snapshot" || command==="detect_clients")));
+    assert((await initialPage.evaluate(()=>window.initialCalls)).every(command=>["get_snapshot","detect_clients","program_offer"].includes(command)));
   }
   await initialPage.close();
   const page = await browser.newPage({ viewport: { width: 1200, height: 1000 } });

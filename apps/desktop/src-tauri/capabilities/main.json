@@ -7,7 +7,7 @@
     "allow-task-action", "allow-correct-chat", "allow-ensure-task-workspace",
     "allow-conversation-history",
     "allow-program-offer", "allow-install-program", "allow-open-program", "allow-remove-program",
-    "allow-select-codex", "allow-connect-codex", "allow-cancel-codex-login", "allow-open-codex-login", "allow-start-codex-chat", "allow-answer-codex-question",
+    "allow-select-codex", "allow-connect-client", "allow-cancel-login", "allow-open-login", "allow-submit-login-code", "allow-start-codex-chat", "allow-answer-codex-question",
     "allow-select-claude", "allow-start-claude-chat", "allow-cancel-chat",
     "allow-start-ollama-chat",
     "allow-connect-native-tools", "allow-disconnect-native-tools",

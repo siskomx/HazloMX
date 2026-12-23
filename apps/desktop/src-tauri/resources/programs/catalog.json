@@ -692,5 +692,59 @@
     "python"
    ]
   }
+ },
+ "clients": {
+  "codex": {
+   "name": "Codex",
+   "folder": "codex",
+   "packages": [
+    {
+     "name": "Codex 0.159.2",
+     "license": "Apache-2.0",
+     "files": [
+      {
+       "urls": [
+        "https://registry.npmjs.org/@openai/codex/-/codex-0.159.2-win32-x64.tgz"
+       ],
+       "sha256": "a71d5560d56189969350cf42c0121b57d69ae88405fcdab89fc3fa3d704f6bb6",
+       "bytes": 161768064,
+       "format": "tgz",
+       "unpacked_bytes": 448415619,
+       "root": "package/vendor/x86_64-pc-windows-msvc/"
+      }
+     ]
+    }
+   ],
+   "paths": [
+    "bin"
+   ],
+   "note": "Necesitas una cuenta de OpenAI."
+  },
+  "claude": {
+   "name": "Claude Code",
+   "folder": "claude",
+   "packages": [
+    {
+     "name": "Claude Code 2.1.302",
+     "license": "condiciones comerciales de Anthropic",
+     "files": [
+      {
+       "urls": [
+        "https://downloads.claude.ai/claude-code-releases/2.1.302/win32-x64/claude.exe"
+       ],
+       "sha256": "3ab075f78998efef8b87f491c2e4a39c309dddf44e51d0103eba4f3713d2a0ae",
+       "bytes": 290211488,
+       "format": "file",
+       "unpacked_bytes": 290211488,
+       "into": "bin/claude.exe"
+      }
+     ]
+    }
+   ],
+   "paths": [
+    "bin"
+   ],
+   "note": "Necesitas una cuenta de Claude con un plan que incluya Claude Code."
+  }
  }
 }

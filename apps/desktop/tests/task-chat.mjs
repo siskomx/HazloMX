@@ -108,7 +108,7 @@ try {
    }
    else if(command==="open_artifact")return null;
    else if(command==="cancel_job"){snapshot.job.snapshot.phase="cancelled";snapshot.job.sequence++;return structuredClone(snapshot.job);}
-   else if(!["get_snapshot","detect_clients"].includes(command))throw Error(command);
+   else if(!["get_snapshot","detect_clients","program_offer"].includes(command))throw Error(command);
    persist();return structuredClone(snapshot);
   }};
  });

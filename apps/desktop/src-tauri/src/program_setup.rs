@@ -1,6 +1,7 @@
 //! Installs programs described in `resources/programs/catalog.json`.
 //! The AI can name a program, but it cannot supply an address, a command or the approval:
 //! only the desktop window starts an installation, and only for entries in this embedded catalog.
+//! The same rules cover the AI clients themselves, listed under `clients`.
 //! Private copies live in Hazlo's own folder, so other installations are never changed.
 use crate::host_tools::Program;
 use serde::{Deserialize, Serialize};
@@ -27,6 +28,31 @@ const STOPPED: &str = "Instalación detenida. No se cambió ningún programa.";
 struct Catalog {
     schema_version: u32,
     programs: BTreeMap<String, Recipe>,
+    clients: BTreeMap<String, Recipe>,
+}
+/// An AI client that people sign in to with their own account.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Client {
+    Codex,
+    Claude,
+}
+/// Anything the catalog can install.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(untagged)]
+pub enum App {
+    Program(Program),
+    Client(Client),
+}
+impl From<Program> for App {
+    fn from(program: Program) -> Self {
+        App::Program(program)
+    }
+}
+impl From<Client> for App {
+    fn from(client: Client) -> Self {
+        App::Client(client)
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -79,6 +105,11 @@ enum Format {
     Zip,
     #[serde(rename = "7z")]
     SevenZip,
+    #[serde(rename = "tgz")]
+    TarGz,
+    /// One plain file, saved as `into`.
+    #[serde(rename = "file")]
+    File,
     /// A publisher's own installer: opened for the person, never run silently.
     #[serde(rename = "installer")]
     Installer,
@@ -107,7 +138,7 @@ pub struct Item {
 }
 #[derive(Debug, Clone, Serialize)]
 pub struct Offer {
-    pub program: Program,
+    pub program: App,
     pub name: String,
     pub installed: bool,
     /// What is still missing; empty once everything is present.
@@ -149,9 +180,13 @@ fn catalog() -> &'static Catalog {
         parsed
     })
 }
-fn recipe(program: Program) -> Option<&'static Recipe> {
-    let id = serde_json::to_value(program).ok()?;
-    catalog().programs.get(id.as_str()?)
+fn recipe(app: impl Into<App>) -> Option<&'static Recipe> {
+    let app = app.into();
+    let entries = match app {
+        App::Program(_) => &catalog().programs,
+        App::Client(_) => &catalog().clients,
+    };
+    entries.get(serde_json::to_value(app).ok()?.as_str()?)
 }
 pub fn available(program: Program) -> bool {
     recipe(program).is_some()
@@ -183,7 +218,8 @@ fn missing<'a>(recipe: &'a Recipe, data: &Path, present: Present) -> Vec<&'a Pac
         .collect()
 }
 
-pub fn offer(program: Program, data: &Path, present: Present) -> Option<Offer> {
+pub fn offer(program: impl Into<App>, data: &Path, present: Present) -> Option<Offer> {
+    let program = program.into();
     let recipe = recipe(program)?;
     let missing = missing(recipe, data, present);
     let copy = installed_copy(recipe, data);
@@ -216,7 +252,7 @@ fn host(url: &str) -> String {
 }
 
 /// Folders of a completed private copy, for native tool discovery.
-pub fn folders(program: Program, data: &Path) -> Vec<PathBuf> {
+pub fn folders(program: impl Into<App>, data: &Path) -> Vec<PathBuf> {
     recipe(program)
         .and_then(|recipe| Some((recipe, installed_copy(recipe, data)?)))
         .map(|(recipe, copy)| recipe.paths.iter().map(|path| join(&copy, path)).filter(|p| p.is_dir()).collect())
@@ -298,7 +334,7 @@ fn start(program: Program, data: &Path, select: fn(&'static Recipe) -> Option<&'
 
 /// Downloads, checks and unpacks everything before anything becomes visible to discovery.
 pub async fn install(
-    program: Program,
+    program: App,
     data: &Path,
     present: Present<'_>,
     cancelled: Arc<AtomicBool>,
@@ -362,7 +398,7 @@ pub async fn install(
 }
 
 /// Deletes only a private copy that this module created; settings and projects stay.
-pub fn remove(program: Program, data: &Path) -> Result<(), String> {
+pub fn remove(program: impl Into<App>, data: &Path) -> Result<(), String> {
     let recipe = recipe(program).ok_or("Este programa no lo instaló Hazlo.")?;
     let apps = apps(data);
     let folder = apps.join(&recipe.folder);
@@ -544,9 +580,10 @@ fn unpack(
         let mut before = 0;
         for (name, file, path) in &work {
             let mut reported = 0;
+            let single = file.format == Format::File;
             let mut target = Target {
-                folder: join(&staging, &file.into),
-                root: &file.root,
+                folder: if single { staging.clone() } else { join(&staging, &file.into) },
+                root: if single { "" } else { &file.root },
                 left: file.unpacked_bytes,
                 seen: HashSet::new(),
                 cancelled,
@@ -562,6 +599,8 @@ fn unpack(
             match file.format {
                 Format::Zip => unzip(&mut archive, &mut target)?,
                 Format::SevenZip => unseven(archive, &mut target)?,
+                Format::TarGz => untar(archive, &mut target)?,
+                Format::File => target.entry(&file.into.to_string_lossy(), false, false, &mut archive)?,
                 Format::Installer => return Err("Paquete no válido.".into()),
             }
             if target.left != 0 {
@@ -670,6 +709,17 @@ fn unzip(source: &mut File, target: &mut Target) -> Result<(), String> {
     }
     Ok(())
 }
+fn untar(source: File, target: &mut Target) -> Result<(), String> {
+    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(source));
+    for entry in archive.entries().map_err(|_| "El paquete TAR no es válido.")? {
+        let mut entry = entry.map_err(|_| "No se pudo leer el paquete TAR.")?;
+        let name = String::from_utf8(entry.path_bytes().into_owned()).map_err(|_| "El paquete TAR no es válido.")?;
+        let kind = entry.header().entry_type();
+        // Everything that is neither a file nor a folder is refused like a link.
+        target.entry(&name, kind.is_dir(), !kind.is_dir() && !kind.is_file(), &mut entry)?;
+    }
+    Ok(())
+}
 fn unseven(source: File, target: &mut Target) -> Result<(), String> {
     let mut archive = sevenz_rust2::ArchiveReader::new(source, sevenz_rust2::Password::empty()).map_err(|_| "El paquete 7z no es válido.")?;
     let mut failure = None;
@@ -731,9 +781,10 @@ mod tests {
     fn every_catalog_entry_is_pinned_private_and_complete() {
         let safe = |path: &Path| path.components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir));
         let mut names = HashSet::new();
-        for (id, recipe) in &catalog().programs {
-            let program: Program = serde_json::from_value(id.as_str().into()).expect(id);
-            assert!(available(program) && names.insert(&recipe.folder), "{id}");
+        for (id, recipe) in catalog().programs.iter().chain(&catalog().clients) {
+            let app: App = serde_json::from_value(id.as_str().into()).expect(id);
+            assert_eq!(matches!(app, App::Client(_)), catalog().clients.contains_key(id));
+            assert!(super::recipe(app).is_some() && names.insert(&recipe.folder), "{id}");
             assert!(recipe.folder.len() <= 12 && recipe.folder.chars().all(|c| c.is_ascii_lowercase()), "{id}");
             assert!(!recipe.packages.is_empty());
             assert!(recipe.paths.iter().chain(recipe.write.keys()).all(|p| safe(p)));
@@ -753,6 +804,10 @@ mod tests {
                     assert_eq!(file.unpacked_bytes == 0, installer);
                 }
             }
+        }
+        for client in [Client::Codex, Client::Claude] {
+            // Discovery refuses any other version, so the catalog must follow it.
+            assert!(super::recipe(client).unwrap().packages[0].name.ends_with(crate::client_discovery::supported(client)));
         }
         assert!(!available(Program::Rea) && !available(Program::Planning));
     }
@@ -794,6 +849,41 @@ mod tests {
         fs::remove_dir_all(apps).unwrap();
     }
     #[test]
+    fn single_files_and_tar_packages_follow_the_same_rules() {
+        let apps = folder();
+        let describe = |path: &Path, format, unpacked: usize| {
+            let bytes = fs::read(path).unwrap();
+            Download { urls: vec![], sha256: String::new(), bytes: bytes.len() as u64, format, unpacked_bytes: unpacked as u64, root: "package/".into(), into: "client.exe".into() }
+        };
+        let path = apps.join("plain");
+        fs::write(&path, b"program").unwrap();
+        run(&sample(&["client.exe"]), &describe(&path, Format::File, 7), &path, &apps).unwrap();
+        assert_eq!(fs::read(apps.join("sample/client.exe")).unwrap(), b"program");
+        let pack = |name: &str, kind| {
+            let path = apps.join(format!("{}.tgz", uuid::Uuid::new_v4()));
+            let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(File::create(&path).unwrap(), flate2::Compression::fast()));
+            let mut header = tar::Header::new_ustar();
+            // The writer refuses unsafe names, so place them directly.
+            header.as_old_mut().name[..name.len()].copy_from_slice(name.as_bytes());
+            header.set_entry_type(kind);
+            header.set_size(4);
+            header.set_cksum();
+            tar.append(&header, &b"tool"[..]).unwrap();
+            tar.into_inner().unwrap().finish().unwrap();
+            path
+        };
+        let path = pack("package/bin/tool.exe", tar::EntryType::Regular);
+        let mut file = describe(&path, Format::TarGz, 4);
+        file.into = PathBuf::new();
+        run(&sample(&["bin"]), &file, &path, &apps).unwrap();
+        assert_eq!(fs::read(apps.join("sample/bin/tool.exe")).unwrap(), b"tool");
+        for path in [pack("package/../../escape", tar::EntryType::Regular), pack("package/link", tar::EntryType::Symlink)] {
+            assert!(run(&sample(&[]), &file, &path, &apps).is_err());
+        }
+        assert!(apps.join("sample/bin/tool.exe").exists() && !apps.parent().unwrap().join("escape").exists());
+        fs::remove_dir_all(apps).unwrap();
+    }
+    #[test]
     fn changed_downloads_are_refused_and_offers_follow_what_is_installed() {
         let data = folder();
         let path = data.join("package.zip");
@@ -830,7 +920,7 @@ mod tests {
         let data = std::env::var_os("HAZLOMEXA_INSTALL_DATA").map(PathBuf::from).unwrap_or_else(folder);
         let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
         for id in std::env::var("HAZLOMEXA_INSTALL_TEST").expect("Name the catalog entries").split(',') {
-            let program: Program = serde_json::from_value(id.into()).unwrap();
+            let app: App = serde_json::from_value(id.into()).unwrap();
             let steps = Arc::new(std::sync::Mutex::new(HashSet::new()));
             let seen = steps.clone();
             let started = std::time::Instant::now();
@@ -838,12 +928,13 @@ mod tests {
                 assert!(p.done <= p.total);
                 seen.lock().unwrap().insert(p.step);
             });
-            let outcome = runtime.block_on(install(program, &data, &|_| false, Arc::new(AtomicBool::new(false)), progress)).unwrap();
-            let recipe = recipe(program).unwrap();
+            let outcome = runtime.block_on(install(app, &data, &|_| false, Arc::new(AtomicBool::new(false)), progress)).unwrap();
+            let recipe = recipe(app).unwrap();
             println!("{id}: {:?} in {:.0?}, {:?}", outcome, started.elapsed(), steps.lock().unwrap());
             assert_eq!(matches!(outcome, Outcome::Open(_)), recipe.packages.iter().any(|p| p.provides.is_some()));
             if is_private(recipe) {
-                assert_eq!(folders(program, &data).len(), recipe.paths.len());
+                assert_eq!(folders(app, &data).len(), recipe.paths.len());
+                let App::Program(program) = app else { continue };
                 for start in [connection(program, &data).unwrap(), launch(program, &data).unwrap()].into_iter().flatten() {
                     assert!(start.executable.is_file());
                 }
