@@ -365,7 +365,7 @@ pub(crate) async fn start_codex_chat(
         .lock()
         .map_err(|e| e.to_string())?
         .clone()
-        .ok_or("Primero elige Codex instalado.")?;
+        .ok_or("Conecta Codex antes de conversar.")?;
     let mut current = state.chat.lock().map_err(|e| e.to_string())?;
     if current.as_ref().is_some_and(|turn| turn.view.busy)
         || state
@@ -421,7 +421,7 @@ pub(crate) async fn start_codex_chat(
                 .map_err(|e| e.to_string())??
                 != expected
             {
-                return Err("Codex cambió. Selecciónalo de nuevo.".into());
+                return Err("Codex se actualizó. Hazlo comprueba la nueva versión; después vuelve a enviar tu mensaje.".into());
             }
             if workflow.conversation_scope()?.as_ref()!=Some(&scope){return Err("La conversación cambió; no se inició otra sesión de IA.".into());}
             let bridge = ToolBridge::start_chat(tools, &helper, selected_project, Some(program), "codex")?;

@@ -376,7 +376,7 @@ pub async fn authenticate(
     let _executable = crate::kicad_project::open_regular(&runtime.executable, 512 * 1024 * 1024)?;
     let (checked, expected) = (runtime.executable.clone(), runtime.sha256.clone());
     if tokio::task::spawn_blocking(move || fingerprint(&checked)).await.map_err(|e| e.to_string())?? != expected {
-        return Err("Claude cambió. Selecciónalo de nuevo.".into());
+        return Err("Claude se actualizó. Hazlo comprueba la nueva versión; después vuelve a enviar tu mensaje.".into());
     }
     let mut command = tokio::process::Command::new(&runtime.executable);
     command
@@ -461,7 +461,7 @@ pub async fn run(
     .map_err(|e| e.to_string())?;
     let _executable = crate::kicad_project::open_regular(&request.executable, 512 * 1024 * 1024)?;
     if fingerprint(&request.executable)? != request.sha256 {
-        return Err("Claude cambió. Selecciónalo de nuevo.".into());
+        return Err("Claude se actualizó. Hazlo comprueba la nueva versión; después vuelve a enviar tu mensaje.".into());
     }
     let _configuration = crate::kicad_project::open_regular(&request.configuration, 65536)?;
     let mut command = tokio::process::Command::new(&request.executable);

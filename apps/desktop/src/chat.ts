@@ -43,7 +43,7 @@ document.querySelector("#app")!.innerHTML = `
     <h3>Comprobar conexión</h3><ul id="connection-check"></ul><button id="recheck" type="button" class="secondary">Volver a comprobar</button>
     <h3>IA</h3><label for="provider">IA que usará las herramientas</label><select id="provider"><option value="codex">Codex instalado</option><option value="claude">Claude Code instalado</option><option value="ollama_local">Ollama local · experimental</option><option value="ollama_cloud">Ollama cloud</option></select>
     <p class="fine">Tu mensaje y los documentos seleccionados pueden enviarse al servicio de la IA y consumir tu plan. Tú inicias sesión en su página oficial; Hazlo no ve ni guarda tu contraseña.</p>
-    <div class="actions"><button id="select-client" class="secondary">Elegir cliente instalado…</button><button id="connect-account">Conectar cuenta</button><button id="open-login" class="secondary" hidden>Abrir inicio de sesión</button><button id="cancel-login" class="secondary" hidden>Detener conexión</button><button id="remove-client" class="secondary" hidden></button></div><p id="login-status" class="status fine"></p>
+    <div class="actions"><button id="setup-client" hidden></button><button id="connect-account">Conectar cuenta</button><button id="open-login" class="secondary" hidden>Abrir inicio de sesión</button><button id="cancel-login" class="secondary" hidden>Detener conexión</button><button id="remove-client" class="secondary" hidden></button></div><p id="login-status" class="status fine"></p><details id="client-advanced"><summary>Opciones avanzadas</summary><p class="fine">Hazlo encuentra tu IA por sí solo. Usa esto únicamente si quieres trabajar con otra copia compatible que guardaste en una carpeta distinta.</p><button id="select-client" class="secondary">Usar otra copia…</button></details>
     <h3>Programa</h3><label for="program">Programa con el que trabajaremos</label><select id="program"></select><div id="live-drawing-setup" hidden><label for="cadcraft-port">Puerto local del CADCraft parcheado abierto</label><input id="cadcraft-port" type="number" min="1" max="65535" placeholder="Puerto de --control" /></div><div id="program-actions" class="actions"></div><p id="source-status" class="status fine"></p>
     <div id="live-pcb-setup" hidden><label for="kicad-endpoint">Dirección IPC local de las preferencias de KiCad</label><input id="kicad-endpoint" type="text" maxlength="1030" placeholder="ipc://…"><label for="kicad-api-token">Token de esta sesión, si KiCad lo requiere</label><input id="kicad-api-token" type="password" maxlength="4096" autocomplete="off"><p class="fine">Activa la API en KiCad y copia su dirección local. Esta conexión permite consultar la PCB abierta y preparar movimientos para tu aprobación. Puedes deshacerlos en KiCad; la PCB no se guarda automáticamente. El token no se guarda en el historial.</p></div>
     <p id="document-scope" class="fine"></p>
@@ -335,6 +335,8 @@ function apply(next: DesktopSnapshot) {
     if (chat.text && !interruptionSaved(chat.id)) turns.push({ role: "assistant", content: chat.text, reply_id:chat.id,...(chat.cancelled?{interrupted:true}:{}) });
     else if (chat.cancelled && !interruptionSaved(chat.id)) turns.push({ role: "assistant", content: "Conversación detenida." });
     if (chat.error) error(chat.error);
+    // Clients update themselves; look for the current version instead of asking for a file.
+    if (chat.error?.includes("se actualizó")) void detectClients().catch(error);
     answeredChat = chat.id; if(!interruptionSaved(chat.id))persist();
   }
   render();
@@ -504,7 +506,8 @@ function renderQuestion() {
     $("question-fields").append(label);
   }
 }
-const canInstallClient=()=>!!clientOffer?.items.length && clientOffer.program===provider;
+/** A copy that is complete but does not start can be downloaded again. */
+const canInstallClient=()=>clientOffer?.program===provider && (!!clientOffer.items.length || clientOffer.removable);
 /** Claude blocks only when it clearly reported that nobody signed in. */
 const accountReady=()=>provider==="codex" ? !!state.codex_login?.connected : provider!=="claude" || !state.claude_login || state.claude_login.connected;
 function showClientSetup() { clientDismissed=undefined; closeSide(); render(); $("approve-install").focus(); }
@@ -513,7 +516,7 @@ function providerCheck(): {ready:boolean;text:string;fix?:string;action?:()=>voi
   const name=providerNames[provider],login=aiClient() && loginOf(aiClient()!);
   if(provider.startsWith("ollama_"))return {ready:true,text:`${name}: se comprueba al enviar el primer mensaje.`};
   const claude=provider==="claude",client=claude?state.claude:state.codex,issue=claude?state.client_issues?.claude:state.client_issues?.codex;
-  if(!client)return {ready:false,text:issue??`No encontramos ${name} en este equipo.`,...(canInstallClient()?{fix:`Instalar ${name}`,action:showClientSetup}:{fix:"Elegir cliente…",action:()=>$("select-client").click()})};
+  if(!client)return {ready:false,text:issue??`No encontramos ${name} en este equipo.`,...(canInstallClient()?{fix:clientOffer!.items.length ? `Instalar ${name}` : `Reparar ${name}`,action:showClientSetup}:{fix:"Volver a comprobar",action:()=>$("recheck").click()})};
   if(!accountReady())return {ready:false,text:login?.busy?`${name}: completa el inicio de sesión en tu navegador.`:`${name} está instalado, pero falta conectar tu cuenta.`,...(login?.busy?{}:{fix:"Conectar cuenta",action:()=>void action(connectAccount)})};
   return {ready:true,text:claude?state.claude_login?.connected?"Claude Code: cuenta conectada.":`Claude Code ${state.claude!.version}: listo. Usa su inicio de sesión existente.`:"Codex: cuenta conectada."};
 }
@@ -543,12 +546,12 @@ function renderReadiness(busy: boolean) {
   $("onboarding").hidden=!first;
   if(!first)return;
   const steps:[string,boolean][]=[[ai.ready?`IA lista: ${providerNames[provider]}`:"Conecta tu IA",ai.ready],["Describe tu idea con tus palabras",false],["Revisa y aprueba el primer cambio. Nada se modifica antes.",false]];
-  const signature=JSON.stringify([steps,busy,ai.ready]);
+  const signature=JSON.stringify([steps,busy,ai.fix]);
   if($("onboarding").dataset.state===signature)return;
   $("onboarding").dataset.state=signature;
   $("onboarding-steps").replaceChildren(...steps.map(([label,done],index)=>{
     const item=document.createElement("li");item.className=done?"done":"";item.append(done?`${label} ✓`:label);
-    if(index===0 && !done){const button=document.createElement("button");button.type="button";button.className="secondary";button.textContent="Abrir conexiones";button.onclick=openConnections;item.append(button);}
+    if(index===0 && ai.fix){const button=document.createElement("button");button.type="button";button.className="secondary";button.textContent=ai.fix;button.disabled=busy;button.onclick=ai.action!;item.append(button);}
     return item;
   }));
   $("examples").replaceChildren(...examples.map(([title,text])=>{
@@ -630,16 +633,19 @@ function render() {
   $("stop").textContent = installing ? "Detener instalación" : inspection ? "Detener inspección" : "Detener";
   for (const id of ["provider", "program"]) $<HTMLSelectElement>(id).disabled = busy || state.job?.snapshot.phase === "awaiting_approval";
   for (const id of ["select-client", "create-project", "open-project"]) $<HTMLButtonElement>(id).disabled = busy;
-  $("select-client").hidden = ollama;
+  $("client-advanced").hidden = ollama;
   const account=aiClient(),login=account && loginOf(account),installedClient=account==="claude" ? state.claude : state.codex;
-  $("connect-account").hidden = !account || account === "claude" && (!login || login.connected);
-  $<HTMLButtonElement>("connect-account").disabled = busy || !installedClient;
+  $("setup-client").hidden = !!installedClient || !canInstallClient();
+  $("setup-client").textContent = clientOffer?.items.length ? `Instalar y conectar ${providerNames[provider]}` : `Reparar ${providerNames[provider]}`;
+  $<HTMLButtonElement>("setup-client").disabled = busy;
+  $("connect-account").hidden = !account || !installedClient || account === "claude" && (!login || login.connected);
+  $<HTMLButtonElement>("connect-account").disabled = busy;
   $("open-login").hidden = !login?.busy || !login.auth_url || login.cancelled;
   $("cancel-login").hidden = !login?.busy || login.cancelled;
   $("remove-client").hidden = clientOffer?.program !== provider || !clientOffer?.removable;
   $("remove-client").textContent = `Quitar ${providerNames[provider]} instalado por Hazlo`;
   $<HTMLButtonElement>("remove-client").disabled = busy;
-  $("login-status").textContent = ollama ? `Usa el cliente Ollama instalado en este equipo y el perfil ${provider === "ollama_local" ? "qwen3:4b" : "kimi-k2.7-code:cloud"} ya instalado y conectado. Comprobamos su identidad y soporte de herramientas antes de enviar. No se descargan modelos. ${provider === "ollama_cloud" ? "Este perfil envía el contexto al servicio cloud de Ollama." : "La calidad de este perfil local sigue siendo experimental."}` : provider === "claude" ? state.claude ? login?.error ?? (login?.connected ? "Cuenta de Claude conectada." : login?.busy ? "Completa personalmente la conexión con Claude." : login ? "Conecta tu cuenta de Claude." : `Claude Code ${state.claude.version}. Usa su inicio de sesión existente.`) : "No encontramos un Claude Code compatible. Hazlo puede instalarlo, o puedes elegirlo manualmente (2.1.285 o 2.1.302)." : state.codex_login?.error ?? (state.codex_login?.connected ? "Cuenta Codex conectada." : state.codex_login?.busy ? "Completa personalmente la conexión con Codex." : "Conecta tu cuenta Codex. Si falta el cliente, Hazlo puede instalarlo, o puedes elegir manualmente Codex 0.159.2.");
+  $("login-status").textContent = ollama ? `Usa el cliente Ollama instalado en este equipo y el perfil ${provider === "ollama_local" ? "qwen3:4b" : "kimi-k2.7-code:cloud"} ya instalado y conectado. Comprobamos su identidad y soporte de herramientas antes de enviar. No se descargan modelos. ${provider === "ollama_cloud" ? "Este perfil envía el contexto al servicio cloud de Ollama." : "La calidad de este perfil local sigue siendo experimental."}` : provider === "claude" ? state.claude ? login?.error ?? (login?.connected ? "Cuenta de Claude conectada." : login?.busy ? "Completa personalmente la conexión con Claude." : login ? "Conecta tu cuenta de Claude." : `Claude Code ${state.claude.version}. Usa su inicio de sesión existente.`) : "No encontramos un Claude Code compatible. Hazlo lo instala y lo conecta por ti." : state.codex_login?.error ?? (state.codex_login?.connected ? "Cuenta Codex conectada." : state.codex_login?.busy ? "Completa personalmente la conexión con Codex." : state.codex ? "Conecta tu cuenta de Codex." : "No encontramos un Codex compatible. Hazlo lo instala y lo conecta por ti.");
   const active = state.job?.snapshot.phase === "awaiting_approval";
   $("approval").hidden = !active;
   if (active) renderApproval(state.job!.snapshot);
@@ -713,6 +719,7 @@ async function installClient() {
   const client=aiClient(),name=providerNames[provider]; if(!client) return;
   installing=true; installProgress=undefined; render();
   try {
+    if(clientOffer?.removable && !clientOffer.items.length) await invoke("remove_program",{program:client});
     const progress=new Channel<InstallProgress>();
     progress.onmessage=step=>{if(installing){installProgress=step;renderInstallProgress();}};
     await inspectSource<boolean>("install_program",{program:client,progress});
@@ -721,7 +728,8 @@ async function installClient() {
   } finally { installing=false; installProgress=undefined; render(); }
   if(provider!==client) return;
   if(!(client==="claude" ? state.claude : state.codex)) throw state.client_issues?.[client] ?? `${name} se instaló, pero no se pudo iniciar. Pulsa «Volver a comprobar» en Conexiones.`;
-  inspectionNotice=accountReady() ? `${name} está instalado y conectado. Cuéntame qué quieres crear o cambiar.` : `${name} está instalado. Falta conectar tu cuenta.`;
+  if(!accountReady()) { inspectionNotice=`${name} está instalado. Inicia sesión en tu navegador para terminar.`; await connectAccount(); return; }
+  inspectionNotice=`${name} está instalado y conectado. Cuéntame qué quieres crear o cambiar.`;
 }
 /** Before the first message there is nothing to share, so changing the AI needs no question. */
 async function useOtherClient() {
@@ -729,6 +737,11 @@ async function useOtherClient() {
   if(state.tasks && !turns.length) { const {scope}=scopedTask(); await taskCommand({action:"provider",...scope,provider:next},true); }
   else { $<HTMLSelectElement>("provider").value=next; $("provider").dispatchEvent(new Event("change")); }
   await loadClientOffer();
+}
+/** On a fresh start, an AI that already works is better than asking to install the other one. */
+async function preferReadyClient() {
+  const other=provider==="codex" ? state.claude && state.claude_login?.connected : provider==="claude" && state.codex && state.codex_login?.connected;
+  if(other && !providerCheck().ready && !turns.length) await useOtherClient();
 }
 async function loadInstallOffer() {
   const target=program;
@@ -792,16 +805,16 @@ function renderClientSetup(busy:boolean) {
   if(!own) return false;
   const offer=clientOffer!;
   $("install-offer").hidden=false;
-  $("install-heading").textContent=missing ? `Instala la IA para empezar: ${name}` : waiting ? "Termina de conectar en tu navegador" : `Conecta tu cuenta de ${name}`;
-  $("install-text").textContent=missing ? `${state.client_issues?.[client] ? `${state.client_issues[client]} ` : ""}Hazlo conversa contigo a través de ${name}. Descarga la versión probada desde su autor, comprueba el archivo y te guía para iniciar sesión.`
+  $("install-heading").textContent=missing ? offer.items.length ? `Conecta tu IA para empezar: ${name}` : `${name} no se pudo iniciar` : waiting ? "Termina de conectar en tu navegador" : `Conecta tu cuenta de ${name}`;
+  $("install-text").textContent=missing ? `${state.client_issues?.[client] ? `${state.client_issues[client]} ` : ""}Hazlo conversa contigo a través de ${name}. Descarga la versión probada desde su autor, comprueba el archivo y después abre su página oficial para que inicies sesión.`
     : waiting ? login!.cancelled ? "Deteniendo la conexión…" : `Inicia sesión en la página oficial de ${name}. Hazlo continúa solo cuando termines.`
     : `${login?.error ? `${login.error} ` : ""}Se abrirá su página oficial en tu navegador. Hazlo no ve ni guarda tu contraseña.`;
   $("install-items").hidden=!missing;
   $("install-items").replaceChildren(...missing ? offer.items.map(installItem) : []);
-  $("install-details").textContent=missing ? `Hazlo guarda su propia copia en ${offer.folder} (${megabytes(offer.disk_bytes)}) y no modifica otros programas. Puedes quitarla en Conexiones. ${offer.note ?? ""}`
+  $("install-details").textContent=missing ? `Hazlo guarda su propia copia en ${offer.folder}${offer.disk_bytes ? ` (${megabytes(offer.disk_bytes)})` : ""} y no modifica otros programas. Puedes quitarla en Conexiones. ${offer.note ?? ""}`
     : waiting ? "" : "Tus mensajes y los documentos que elijas se envían a esa cuenta y consumen tu plan.";
   $("install-body").hidden=installing; $("install-status").hidden=!installing;
-  $("approve-install").textContent=missing ? `Instalar ${name}` : "Conectar cuenta";
+  $("approve-install").textContent=missing ? offer.items.length ? "Instalar y conectar" : "Reparar y conectar" : "Conectar cuenta";
   $("approve-install").parentElement!.hidden=installing;
   for(const id of ["approve-install","dismiss-install"]) $<HTMLButtonElement>(id).disabled=busy;
   if(installing) renderInstallProgress();
@@ -1019,6 +1032,7 @@ async function connectAccount() {
 }
 const loginAction=(work:(client:AiClient,login:LoginView)=>Promise<void>)=>()=>void action(async()=>{const client=aiClient(),login=client && loginOf(client);if(client && login)await work(client,login);});
 $("connect-account").onclick = () => void action(connectAccount);
+$("setup-client").onclick = () => { showClientSetup(); void action(installClient); };
 for(const id of ["open-login","reopen-login"]) $(id).onclick = loginAction(async(client,login)=>{await invoke("open_login",{client,id:login.id});});
 for(const id of ["cancel-login","stop-login"]) $(id).onclick = loginAction(async(client,login)=>{const next=await invoke<LoginView>("cancel_login",{client,id:login.id}),known=loginOf(client);if(known?.id===next.id && known.sequence<=next.sequence)setLogin(client,next);});
 $("login-code-form").onsubmit = event => { event.preventDefault(); loginAction(async(_,login)=>{const input=$<HTMLInputElement>("login-code"),code=input.value;input.value="";await invoke("submit_login_code",{id:login.id,code});})(); };
@@ -1138,7 +1152,7 @@ for (const id of ["cancel-job", "cancel-running"]) $(id).onclick = () => {
   if (state.job) apply({ ...state, job: await invoke<Job>("cancel_job", { jobId: state.job.snapshot.input.job_id }) });
   });
 };
-void action(async () => { apply(await invoke<DesktopSnapshot>("get_snapshot")); await detectClients(); });
+void action(async () => { apply(await invoke<DesktopSnapshot>("get_snapshot")); await detectClients(); await preferReadyClient(); });
 setInterval(() => {
   const token = revision;
   const correctingJob=state.job?.busy && (state.tasks?.active.latest_correction?.job_id===state.job.snapshot.input.job_id || state.job.snapshot.phase==="cancelled");

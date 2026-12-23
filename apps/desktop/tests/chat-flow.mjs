@@ -450,7 +450,7 @@ try {
       await page.locator("#new-chat").click();
       const job = { schema_version: 1, job_id: `${provider}-${index}`, ...fields };
       await page.evaluate(input => window.setCompletedJob(input), job);
-      await page.locator("#select-client").click(); await page.locator("#send:enabled").waitFor();
+      await page.locator("#client-advanced").evaluate(node=>{node.open=true;}); await page.locator("#select-client").click(); await page.locator("#send:enabled").waitFor();
       await page.locator("#program").selectOption(program);
       await send("Lee el resultado verificado de este programa.");
       const lastContext = () => page.evaluate(() => JSON.parse(window.calls.filter(call => call.command === "start_codex_chat" || call.command === "start_claude_chat").at(-1).args.prompt).desktop_context);
@@ -476,7 +476,7 @@ try {
         await send("Este es otro documento; empieza inspeccionándolo.");
         assert.equal((await lastContext()).current_job, null, `${provider}: replaced ${program} source retained old result`);
         await page.evaluate(input => window.setCompletedJob(input), { ...job, job_id: `${job.job_id}-new` });
-        await page.locator("#select-client").click(); await page.locator("#send:enabled").waitFor();
+        await page.locator("#client-advanced").evaluate(node=>{node.open=true;}); await page.locator("#select-client").click(); await page.locator("#send:enabled").waitFor();
         await send("Consulta el nuevo resultado verificado.");
         assert.deepEqual((await lastContext()).current_job, { id: `${job.job_id}-new`, phase: "completed" });
       }

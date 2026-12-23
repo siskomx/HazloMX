@@ -12,12 +12,13 @@ choosing one only writes the message, so you can edit it before sending.
    shows its full folder; project files and chat history are kept there.
 2. Choose your AI. Hazlo automatically checks installed Codex and Claude Code
    clients. If yours is missing, or is another version, a card above the message
-   box offers **Instalar**: Hazlo downloads the tested version from its publisher,
-   checks it and keeps its own copy, which you can remove in **Conexiones**.
-   **Conectar cuenta** then opens the official sign-in page in your browser. Hazlo
+   box offers **Instalar y conectar**: Hazlo downloads the tested version from its publisher,
+   checks it and keeps its own copy, which you can remove in **Conexiones**. It
+   then opens the official sign-in page in your browser. Hazlo
    never sees your password, and it remembers that you signed in. If Claude shows a
    code instead of returning to Hazlo, paste it in the card. An existing Claude Code
-   sign-in is reused. Manual client selection is available if needed.
+   sign-in is reused. You never need to locate a file; using a copy from another
+   folder is under **Opciones avanzadas**.
 3. Describe what you want to create or change, and what it is for. You can start
    without measurements, component references or property names. The chat helps
    choose the program and asks for missing information. Use metric or imperial

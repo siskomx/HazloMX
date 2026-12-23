@@ -40,7 +40,7 @@ try {
   assert(!await page.evaluate(() => window.calls.some(call => call.startsWith("start_"))), "An example was sent without the person asking");
   assert.equal(await page.locator("#side").isVisible(), false);
   assert.equal(await page.locator("#stop").isVisible(), false);
-  await page.getByRole("button", { name: "Abrir conexiones", exact: true }).click();
+  await page.locator("#setup").click();
   assert.match(await page.locator("#connection-check").innerText(), /No encontramos Codex/);
   await page.evaluate(() => { window.fixture.client_issues.codex = "Encontramos Codex 0.160.0, pero esta conexión requiere Codex 0.159.2."; });
   await page.locator("#recheck").click();

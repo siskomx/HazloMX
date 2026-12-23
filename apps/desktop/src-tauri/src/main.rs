@@ -160,7 +160,15 @@ async fn detect_clients(app: tauri::AppHandle, state: State<'_, AppState>) -> Re
     let (codex, claude, issues) = tauri::async_runtime::spawn_blocking({ let data = data_folder(&app)?; move || hazlomexa::client_discovery::discover(Some(&data)) })
         .await.map_err(|_| "No se pudo comprobar los clientes instalados.")?;
     *state.client_issues.lock().map_err(|e| e.to_string())? = issues;
+    // An installed client can update itself or disappear while Hazlo is open.
+    let current = (state.codex.lock().map_err(|e| e.to_string())?.clone(), state.claude.lock().map_err(|e| e.to_string())?.clone());
+    let stale = tauri::async_runtime::spawn_blocking(move || {
+        let changed = |path: &std::path::Path, sha256: &str| claude::fingerprint(path).map_or(true, |found| found != sha256);
+        (current.0.is_some_and(|r| changed(&r.executable, &r.sha256)), current.1.is_some_and(|r| changed(&r.executable, &r.sha256)))
+    }).await.map_err(|_| "No se pudo comprobar los clientes instalados.")?;
     if !desktop_codex::agent_busy(&state)? {
+        if stale.0 { *state.codex.lock().map_err(|e| e.to_string())? = None; }
+        if stale.1 { *state.claude.lock().map_err(|e| e.to_string())? = None; }
         let mut selected = state.codex.lock().map_err(|e| e.to_string())?;
         if selected.is_none() { *selected = codex; }
         let mut selected = state.claude.lock().map_err(|e| e.to_string())?;
@@ -438,7 +446,7 @@ async fn start_claude_chat(
         .lock()
         .map_err(|e| e.to_string())?
         .clone()
-        .ok_or("Selecciona Claude Code e inicia sesión en su cliente antes de conversar.")?;
+        .ok_or("Conecta Claude Code antes de conversar.")?;
     let mut current = state.chat.lock().map_err(|e| e.to_string())?;
     if current.as_ref().is_some_and(|t| t.view.busy) || desktop_codex::login_busy(&state)? {
         return Err("Ya hay una conversación activa.".into());
@@ -487,7 +495,7 @@ async fn start_claude_chat(
     tauri::async_runtime::spawn(async move {
         let result=async {
             let executable=runtime.executable.clone();let expected=runtime.sha256.clone();
-            if tauri::async_runtime::spawn_blocking(move||claude::fingerprint(&executable)).await.map_err(|e|e.to_string())??!=expected{return Err("Claude cambió. Selecciónalo de nuevo.".into());}
+            if tauri::async_runtime::spawn_blocking(move||claude::fingerprint(&executable)).await.map_err(|e|e.to_string())??!=expected{return Err("Claude se actualizó. Hazlo comprueba la nueva versión; después vuelve a enviar tu mensaje.".into());}
             if workflow.conversation_scope()?.as_ref()!=Some(&scope){return Err("La conversación cambió; no se inició otra sesión de IA.".into());}
             let bridge=ToolBridge::start_chat(tools,&helper,selected_project,Some(program),"claude")?;let config=bridge.config()?;let configuration=directory.join("mcp.json");
             std::fs::write(&configuration,serde_json::to_vec(&serde_json::json!({"mcpServers":{"hazlomexa":{"type":"stdio","command":config.command,"env":config.env}}})).map_err(|e|e.to_string())?).map_err(|e|e.to_string())?;

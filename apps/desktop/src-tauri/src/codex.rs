@@ -183,7 +183,7 @@ impl Client {
             65536,
         )?);
         if crate::claude::fingerprint(&runtime.executable)? != runtime.sha256 {
-            return Err("Codex cambió. Selecciónalo de nuevo.".into());
+            return Err("Codex se actualizó. Hazlo comprueba la nueva versión; después vuelve a enviar tu mensaje.".into());
         }
         let mut command = tokio::process::Command::new(&runtime.executable);
         command

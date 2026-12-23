@@ -39,7 +39,7 @@ export async function clientSetup(browser, url) {
   const page = await openClientSetup(browser, url), text = id => page.locator(id).innerText(), called = name => page.evaluate(name => window.calls.filter(call => call[0] === name), name);
   const button = name => page.locator("#install-offer").getByRole("button", { name, exact: true });
   // Nothing is downloaded or opened until the person asks.
-  assert.match(await text("#install-heading"), /Instala la IA para empezar: Codex/);
+  assert.match(await text("#install-heading"), /Conecta tu IA para empezar: Codex/);
   assert.match(await text("#install-items"), /Codex 0\.159\.2 · 162 MB de registry\.npmjs\.org · licencia: Apache-2\.0/);
   assert.deepEqual([await called("install_program"), await called("connect_client")], [[], []]);
   await button("Ahora no").click();
@@ -47,15 +47,14 @@ export async function clientSetup(browser, url) {
   await page.locator("#setup").click();
   await page.locator("#connection-check").getByRole("button", { name: "Instalar Codex", exact: true }).click();
   // A failed download explains itself and can be repeated.
-  await button("Instalar Codex").click();
+  await button("Instalar y conectar").click();
   await page.locator("#install-step").filter({ hasText: "Descargando Codex 0.159.2 · 80 MB de 162 MB" }).waitFor();
   await page.evaluate(() => window.failInstall("La descarga quedó incompleta. No se instaló nada."));
   await page.locator("#error").filter({ hasText: "No se instaló nada" }).waitFor();
-  await button("Instalar Codex").click();
+  await button("Instalar y conectar").click();
   await page.locator("#install-status").waitFor();
   await page.evaluate(() => window.finishInstall());
-  // Signing in opens the browser once and continues alone.
-  await button("Conectar cuenta").click();
+  // The same click goes on to the sign-in, which opens the browser once and continues alone.
   await button("Detener conexión").waitFor();
   await page.evaluate(() => window.login({ auth_url: "https://auth.openai.com/a" }));
   await button("Abrir el navegador de nuevo").waitFor();
@@ -72,10 +71,10 @@ export async function clientSetup(browser, url) {
   await page.locator("#connection-check").getByRole("button", { name: "Instalar Codex", exact: true }).click();
   await button("Usar Claude Code").click();
   await page.locator("#install-heading").filter({ hasText: "Claude Code" }).waitFor();
-  await button("Instalar Claude Code").click();
+  await button("Instalar y conectar").click();
   await page.locator("#install-status").waitFor();
   await page.evaluate(() => window.finishInstall());
-  await button("Conectar cuenta").click();
+  await button("Detener conexión").waitFor();
   await page.evaluate(() => window.login({ auth_url: "https://claude.com/a" }));
   await page.locator("#login-code").fill("codigo#estado");
   await button("Enviar código").click();
@@ -89,5 +88,25 @@ export async function clientSetup(browser, url) {
   await page.evaluate(() => window.login({ busy: false, connected: true }));
   await page.locator("#install-offer").waitFor({ state: "hidden" });
   assert.match(await text("#status-line"), /Claude Code ✓/);
+  assert(!(await page.evaluate(() => window.calls)).some(call => call[0].startsWith("select_")), "Connecting an AI asked for a file");
+  // A copy that is installed but does not start is replaced, again without asking for a file.
+  await page.evaluate(() => { window.fixture.claude = null; const invoke = window.__TAURI_INTERNALS__.invoke; window.broken = true; window.__TAURI_INTERNALS__.invoke = async (command, args) => { const result = await invoke(command, args); if (command === "remove_program") window.broken = false; if (command === "detect_clients" && window.broken) { window.fixture.claude = result.claude = null; } return result; }; });
+  await page.locator("#setup").click();
+  await page.locator("#recheck:enabled").click();
+  await page.locator("#connection-check").getByRole("button", { name: "Reparar Claude Code", exact: true }).click();
+  await button("Reparar y conectar").click();
+  await page.locator("#install-status").waitFor();
+  await page.evaluate(() => window.finishInstall());
+  await button("Detener conexión").waitFor();
   await page.close();
+  // An AI that already works is used directly.
+  const ready = await browser.newPage();
+  await ready.addInitScript(() => {
+    const snapshot = { project: null, codex: null, claude: { version: "2.1.302" }, claude_login: { id: "saved", sequence: 1, busy: false, cancelled: false, connected: true, auth_url: null, error: null }, job: null, inference: null, recovered: [], freecad: "", freecad_available: false };
+    window.__TAURI_INTERNALS__ = { transformCallback: () => 1, unregisterCallback: () => {}, invoke: async command => ["conversation_history", "program_offer"].includes(command) ? null : structuredClone(snapshot) };
+  });
+  await ready.goto(url);
+  await ready.locator("#status-line").filter({ hasText: "Claude Code ✓" }).waitFor();
+  assert.equal(await ready.locator("#install-offer").isVisible(), false);
+  await ready.close();
 }
