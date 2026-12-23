@@ -2597,9 +2597,13 @@ mod tests {
                     println!("{id}: installed in {installed:.0?}, {} {} tools after {:.0?}",catalog.tools.len(),catalog.transport,started.elapsed());
                     // A listed tool only proves the server started; ask the open program for something harmless.
                     if program==Program::Freecad {
-                        let answer=host.native_connection().unwrap().connection.call(&crate::native_tools::Call{tool:"list_documents".into(),arguments:serde_json::Map::new()},stop()).unwrap();
-                        assert!(!answer.to_string().to_lowercase().contains("failed to connect"),"{answer}");
-                        println!("{id}: list_documents answered {answer}");
+                        let connection=host.native_connection().unwrap().connection;
+                        let call=|tool:&str,arguments:Value|connection.call(&crate::native_tools::Call{tool:tool.into(),arguments:arguments.as_object().unwrap().clone()},stop()).unwrap().to_string();
+                        // Build machines have no graphics card; a person would close FreeCAD's warning themselves.
+                        println!("{id}: startup dialog {}",call("diagnose",json!({"dismiss":true})));
+                        println!("{id}: {}",call("create_document",json!({"name":"HazloInstallCheck"})));
+                        let documents=call("list_documents",json!({}));
+                        assert!(documents.contains("HazloInstallCheck") && !documents.contains("Could not"),"{documents}");
                     }
                 }
                 Err(error)=>failures.push(format!("{id}: {error}")),
