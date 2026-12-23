@@ -37,12 +37,14 @@ jobs:
           key: installs-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
       - name: Build
         run: |
-          cargo test --release --locked -p hazlomexa --lib --no-run
+          # Cargo reports where it put the test; that folder differs between versions.
+          $messages = cargo test --release --locked -p hazlomexa --lib --no-run --message-format=json-render-diagnostics
           if ($LASTEXITCODE -ne 0) { exit 1 }
           cargo build --release --locked -p hazlomexa --bin hazlomexa-tools
           if ($LASTEXITCODE -ne 0) { exit 1 }
           New-Item -ItemType Directory -Force out | Out-Null
-          Copy-Item (Get-ChildItem target/release/deps/hazlomexa-*.exe | Sort-Object LastWriteTime | Where-Object { $_.Name -notlike '*tools*' } | Select-Object -Last 1) out/install-test.exe
+          $test = $messages | ConvertFrom-Json | Where-Object { $_.reason -eq 'compiler-artifact' -and $_.profile.test -and $_.executable } | Select-Object -Last 1
+          Copy-Item $test.executable out/install-test.exe
           Copy-Item target/release/hazlomexa-tools.exe out/
       - uses: actions/upload-artifact@v7
         with:
