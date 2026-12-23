@@ -76,6 +76,8 @@ export function proposalFacts(run: Snapshot): string[] {
   if(input.native_tools_version){
     if(!input.guard?.checks?.some(check=>check.role==="outcome"))facts.push("No hay comprobaciones automáticas del resultado acordado. Una respuesta del programa no demostrará que la tarea esté terminada.");
     for(const check of input.guard?.checks??[])facts.push(check.role==="identity"?`Mantener la identidad de ${check.label}.`:`Comprobar ${check.label}: ${JSON.stringify(check.expected)}.`);
+    // The exact command must not depend on the assistant's description or on opening the details.
+    for(const call of [...input.calls??[],input.readback])if(call?.tool==="cli" && Array.isArray(call.arguments.args))facts.push("Comando exacto: "+call.arguments.args.map(arg=>/^[\w.,:=@%+/\\-]+$/.test(String(arg))?String(arg):JSON.stringify(arg).replaceAll("\\\\","\\")).join(" "));
     facts.push("Usar las herramientas nativas de " + input.program + ".", "Objetivo: " + input.description,
       "El programa ejecutará las llamadas del catálogo conectado; puedes revisar sus argumentos en los detalles.",
       input.calls?.length?"Las comprobaciones previas y finales usan consultas que el programa declara de solo lectura. Esa declaración no garantiza que el lote esté protegido frente a cambios simultáneos.":"Se ejecutará una sola acción del programa para el objetivo indicado. Aprobarla no significa que sea de solo lectura.",

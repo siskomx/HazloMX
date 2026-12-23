@@ -62,6 +62,8 @@ pub mod diagnostic_downloads;
 
 #[cfg(windows)]
 mod diagnostic_cli;
+#[cfg(windows)]
+mod hardware_guard;
 
 #[cfg(windows)]
 mod program_tools;
