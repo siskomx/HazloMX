@@ -59,12 +59,17 @@ jobs:
           path: |
             ~/.cargo/registry
             target
-          key: desktop-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'apps/desktop/src-tauri/resources/kicad/live.py', 'tests/kicad/build_worker.py', 'tests/kicad/*requirements.txt') }}
+          key: desktop-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'apps/desktop/src-tauri/resources/kicad/live.py', 'tests/kicad/build_worker.py', 'tests/kicad/*requirements.txt', 'apps/desktop/runtime/rea/package-lock.json') }}
       - run: npm ci --prefix apps/desktop
       - name: Type-check and build the interface
         run: npm run build --prefix apps/desktop
       - name: Build the native KiCad worker
         run: python tests/kicad/build_worker.py
+      # Tauri refuses to build unless every bundled resource exists.
+      - name: Prepare the bundled Rea runtime
+        run: python tests/build_rea_runtime.py
+      - name: Build the bundled tools helper
+        run: cargo build --locked -p hazlomexa --release --bin hazlomexa-tools
       - name: Test the desktop binary
         run: cargo test --locked -p hazlomexa --features desktop,custom-protocol --bin hazlomexa
       - name: Build the debug app

@@ -35,6 +35,8 @@ Build the frontend and the bundled debug desktop from the repository root:
 ```powershell
 rtk proxy npm ci --prefix apps/desktop
 rtk proxy npm run build --prefix apps/desktop
+rtk proxy python tests/build_rea_runtime.py
+rtk cargo build --package hazlomexa --release --bin hazlomexa-tools
 rtk cargo build --package hazlomexa --features desktop,custom-protocol --bin hazlomexa
 ```
 
