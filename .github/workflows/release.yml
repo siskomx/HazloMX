@@ -1,28 +1,32 @@
-# Puts the tested installer, its checksum and the notes on a release, next to GitHub's source code.
-# Run it from Actions > Release with a version. It also runs when someone publishes a release by hand.
+# Releases publish themselves. Add docs/releases/<version>.md (the notes) to main; once every Windows
+# check passes, this attaches the tested installer and its checksum next to GitHub's source code.
+# Versions that already have their installer are left alone. "Run workflow" only repeats a failed attempt.
 name: Release
 
 on:
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: Version, such as v0.1.0-alpha.7
-        required: true
-        type: string
+  workflow_run:
+    workflows: [Windows]
+    types: [completed]
+    branches: [main]
   release:
     types: [published]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ inputs.tag || github.event.release.tag_name }}
+  group: release
   cancel-in-progress: false
 
 jobs:
   publish:
     name: Publish the installer
-    if: github.event_name == 'release' || github.ref == 'refs/heads/main'
+    if: >-
+      github.event_name == 'release' ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
@@ -31,9 +35,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ github.event.workflow_run.head_sha || 'main' }}
           persist-credentials: false
-      - name: Attach the installer that passed the Windows checks
+      - name: Publish the versions that are missing their installer
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag || github.event.release.tag_name }}
-        run: bash .github/release.sh
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          SOURCE_SHA=$(git rev-parse HEAD); export SOURCE_SHA
+          if [[ -n $TAG ]]; then bash .github/release.sh; exit; fi
+          for notes in docs/releases/v*.md; do
+            TAG=$(basename "$notes" .md) bash .github/release.sh
+          done

@@ -38,7 +38,7 @@ Los archivos son tuyos y se abren en esos programas con o sin Hazlo.
 Necesitas Windows 11 de 64 bits, conexión a internet y una cuenta para la IA que
 elijas: OpenAI para Codex, o un plan de Claude que incluya Claude Code.
 
-1. Abre la [página de descarga de alpha 6](https://github.com/siskomx/HazloMX/releases/tag/v0.1.0-alpha.6).
+1. Abre la [página de descargas](https://github.com/siskomx/HazloMX/releases). La versión más nueva está arriba.
 2. En **Assets**, descarga el archivo que termina en `windows-x64-setup.exe`.
    "Source code" es el código para desarrolladores y no instala la aplicación.
 3. Abre el archivo y sigue los pasos. Se instala solo para tu usuario de Windows.
@@ -49,7 +49,7 @@ archivo, ejecuta esto en PowerShell y compara el resultado con `SHA256SUMS`, en 
 misma página:
 
 ```powershell
-Get-FileHash "$HOME\Downloads\Hazlo-Mexa-0.1.0-alpha.6-windows-x64-setup.exe"
+Get-FileHash "$HOME\Downloads\Hazlo-Mexa-*-setup.exe"
 ```
 
 ## 2. Conecta tu IA

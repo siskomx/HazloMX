@@ -3,10 +3,18 @@
 set -euo pipefail
 fail() { echo "::error::$1"; exit 1; }
 repo=${GITHUB_REPOSITORY:?}
+source=${SOURCE_SHA:?}
 [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+\.[0-9]+)?$ ]] || fail "Use a version such as v0.1.0-alpha.7"
+name="Hazlo-Mexa-${TAG#v}-windows-x64-setup.exe"
 
-# An existing tag decides the source; a new one is created on main.
-commit=$(gh api "repos/$repo/commits/$TAG" --jq .sha 2>/dev/null) || commit=$(gh api "repos/$repo/commits/main" --jq .sha)
+# Leave finished releases alone.
+if release=$(gh api "repos/$repo/releases/tags/$TAG" 2>/dev/null) &&
+  jq -e --arg name "$name" '[.assets[] | select(.state == "uploaded") | .name] | contains([$name, "SHA256SUMS"])' <<< "$release" > /dev/null; then
+  echo "$TAG already has its installer"; exit 0
+fi
+
+# An existing tag decides the source; a new one is created on the commit just checked.
+commit=$(gh api "repos/$repo/commits/$TAG" --jq .sha 2>/dev/null) || commit=$source
 echo "Source: $commit"
 
 # Only an installer built from this exact commit on main, after every check passed.
@@ -25,7 +33,6 @@ gh api "repos/$repo/actions/artifacts/$artifact/zip" > "$work/installer.zip"
 unzip -q "$work/installer.zip" -d "$work/unpacked"
 mapfile -t found < <(find "$work/unpacked" -type f -name '*-setup.exe')
 [[ ${#found[@]} == 1 ]] || fail "Expected one installer, found ${#found[@]}"
-name="Hazlo-Mexa-${TAG#v}-windows-x64-setup.exe"
 mv "${found[0]}" "$work/$name"
 (cd "$work" && sha256sum "$name" | tee SHA256SUMS)
 
@@ -42,5 +49,5 @@ gh release upload "$TAG" "$work/$name" "$work/SHA256SUMS" --repo "$repo" --clobb
 if [[ -z $(gh release view "$TAG" --repo "$repo" --json body --jq .body) ]]; then
   gh release edit "$TAG" --repo "$repo" --notes-file "$notes"
 fi
-gh release edit "$TAG" --repo "$repo" --draft=false
+gh release edit "$TAG" --repo "$repo" --target "$commit" --draft=false
 gh release view "$TAG" --repo "$repo" --json url,assets --jq '.url, .assets[].name'

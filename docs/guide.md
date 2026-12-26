@@ -39,7 +39,7 @@ The files belong to you and open in those programs with or without Hazlo.
 You need Windows 11 (64-bit), an internet connection and an account for the AI
 you choose: OpenAI for Codex, or a Claude plan that includes Claude Code.
 
-1. Open the [alpha 6 download page](https://github.com/siskomx/HazloMX/releases/tag/v0.1.0-alpha.6).
+1. Open the [download page](https://github.com/siskomx/HazloMX/releases). The newest version is at the top.
 2. Under **Assets**, download the file ending in `windows-x64-setup.exe`.
    "Source code" is for developers and does not install the app.
 3. Open the file and follow the steps. It installs for your Windows user only.
@@ -49,7 +49,7 @@ downloaded it from the page above. To check the file, run this in PowerShell and
 compare the result with `SHA256SUMS` on the same page:
 
 ```powershell
-Get-FileHash "$HOME\Downloads\Hazlo-Mexa-0.1.0-alpha.6-windows-x64-setup.exe"
+Get-FileHash "$HOME\Downloads\Hazlo-Mexa-*-setup.exe"
 ```
 
 ## 2. Connect your AI
