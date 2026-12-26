@@ -28,4 +28,4 @@ No environment variables or runtime Node server are needed. Cloudflare serves th
 
 See [Cloudflare's build configuration documentation](https://developers.cloudflare.com/pages/configuration/build-configuration/).
 
-Edit `public/index.html` for copy and `public/styles.css` for design. The workbench illustration is a concept, and all integrations are explicitly described as planned. This website is covered by the repository's MIT license.
+Edit `public/index.html` (English) and `public/es/index.html` (Spanish) together for copy, and `public/styles.css` for design. `public/app.png` shows the current interface with example data. Say only what the current release does; its limits are in the [guide](../docs/guide.md). This website is covered by the repository's MIT license.
