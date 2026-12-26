@@ -5,6 +5,8 @@
 Hazlo Mexa is a free, open-source Windows app for DIY and engineering projects. It
 is one chat, for people who don't know CAD or electronics as well as those who do.
 
+**[Website](https://siskomx.github.io/HazloMX/)** · **[Sitio en español](https://siskomx.github.io/HazloMX/es/)**
+
 ![Hazlo offering to install FreeCAD after someone asks for a headphone bracket](docs/images/guide/3-install-program.png)
 
 *Example conversation. The app is in Spanish.*
@@ -54,7 +56,7 @@ Hazlo does not certify that anything is ready to manufacture.
 - [What has been tested](docs/native-flow-status.md) and [supported combinations](docs/supported-combinations.md)
 - [Application goal](docs/application-goal.md) and [finishing evidence](docs/research/app-finish-2026-10-17.md)
 - [Build it yourself](apps/desktop/README.md): a Rust and Tauri app
-- [Website](website/README.md): build, preview and hosting
+- [Website source](website/README.md): build, preview and hosting
 
 ## License
 
