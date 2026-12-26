@@ -1,6 +1,7 @@
 # Use Hazlo Mexa
 
-New to Hazlo? Start with the [guide from A to Z](guide.md), which has pictures.
+New to Hazlo? Start with the [guide from A to Z](guide.md)
+([en español](guia.md)), which has pictures.
 This page has the connection details and technical limits.
 
 Hazlo is a chat. The connected programs own their editors and documents.

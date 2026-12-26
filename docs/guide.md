@@ -1,5 +1,7 @@
 # Hazlo Mexa guide: from A to Z
 
+[Español](guia.md)
+
 This guide takes you from installing Hazlo to your first finished change. You
 don't need to know CAD, electronics or programming.
 

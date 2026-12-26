@@ -22,7 +22,7 @@ open its official sign-in page. Ollama is available as an experimental option.
 ## Get started
 
 1. [Download the Windows alpha](https://github.com/siskomx/HazloMX/releases/tag/v0.1.0-alpha.6): under **Assets**, choose the `.exe`, not "Source code".
-2. Follow the **[guide from A to Z](docs/guide.md)**, with pictures of each step.
+2. Follow the **[guide from A to Z](docs/guide.md)** · **[guía en español](docs/guia.md)**, with pictures of each step.
 
 You need Windows 11 x64 and an OpenAI account or a Claude plan that includes Claude Code.
 
@@ -49,7 +49,7 @@ Hazlo does not certify that anything is ready to manufacture.
 
 ## Documentation
 
-- [Guide from A to Z](docs/guide.md): for everyone
+- [Guide from A to Z](docs/guide.md) / [Guía de la A a la Z](docs/guia.md): for everyone
 - [Quickstart](docs/quickstart.md): connection details and technical limits
 - [What has been tested](docs/native-flow-status.md) and [supported combinations](docs/supported-combinations.md)
 - [Application goal](docs/application-goal.md) and [finishing evidence](docs/research/app-finish-2026-10-17.md)
