@@ -1,68 +1,62 @@
 # Hazlo Mexa
 
-A Windows-first, open-source desktop interface for AI-assisted DIY and engineering workflows, built with Rust and Tauri.
+**Describe what you want to make. Hazlo connects your AI to the real programs that make it.**
+
+Hazlo Mexa is a free, open-source Windows app for DIY and engineering projects. It
+is one chat, for people who don't know CAD or electronics as well as those who do.
+
+![Hazlo offering to install FreeCAD after someone asks for a headphone bracket](docs/images/guide/3-install-program.png)
+
+*Example conversation. The app is in Spanish.*
+
+## What it does
+
+1. **You describe an idea**, such as "I want a bracket to hang my headphones". The AI asks for missing measurements.
+2. **Hazlo gets the right program.** If it's missing, Hazlo shows its source, size and license, then installs and connects it once you accept.
+3. **You review each change** before it happens: what changes, where it is saved and whether you can undo it.
+4. **The program does the work**, and Hazlo reads the result back. The files are yours.
+
+It works with your own Codex or Claude Code account, and can install either one and
+open its official sign-in page. Ollama is available as an experimental option.
+
+## Get started
+
+1. [Download the Windows alpha](https://github.com/siskomx/HazloMX/releases/tag/v0.1.0-alpha.6): under **Assets**, choose the `.exe`, not "Source code".
+2. Follow the **[guide from A to Z](docs/guide.md)**, with pictures of each step.
+
+You need Windows 11 x64 and an OpenAI account or a Claude plan that includes Claude Code.
+
+## What you can make
+
+| Goal | Program | Current limit |
+|---|---|---|
+| Design a part and export it to STEP | FreeCAD with CADPilot | Check measurements and strength yourself |
+| Edit 2D drawings | CADCraft | Live editing needs a separately patched CADCraft |
+| Write and check Arduino code | Arduino CLI, Arduino Agent | Doesn't upload to the board |
+| Move components on a circuit board | KiCad with Konnect | Live KiCad 10 schematics are not supported yet |
+| Prepare a 3D print | OrcaSlicer | Creates the file; doesn't control the printer |
+| Analyze software or firmware | Rea, included | Not a photo-to-CAD tool |
+| Inspect network, USB or serial data | Wireshark, USBPcap, pySerial | Reads only |
 
 ## Status
 
-Windows 11 x64 alpha. Hazlo is one natural-language chat: describe an idea,
-define the missing parameters/software together, approve edits through the
-selected program's native tools, then read back and finalize the result.
-The programs own their editors and documents.
+This is an alpha. The installer is unsigned, so Windows may show a warning.
+Automated Windows checks install Hazlo, both AI clients and the programs above, except
+Wireshark and USBPcap, whose own installers have not been run to completion.
+Signing in with a real account and finishing a part from a conversation have not
+been tested yet in alpha 6; [earlier versions passed real conversations](docs/native-flow-status.md).
+Hazlo does not certify that anything is ready to manufacture.
 
-[Download the Windows alpha](https://github.com/siskomx/HazloMX/releases/tag/v0.1.0-alpha.6).
+## Documentation
 
-Rea and its Node runtime are included. Choosing software or opening its project
-detects compatible installed MCP/CLI tools and creates Hazlo's local connection
-configuration. If a supported program is missing, the chat offers to
-[install and connect it](docs/quickstart.md#install-a-program-from-the-chat) after
-your approval. Disabled APIs still need their prerequisites.
-See [automatic setup acceptance](docs/research/automatic-program-setup-2026-10-17.md).
-The [existing portable runtime checks](docs/research/automatic-installed-programs-2026-10-18.md)
-also pass all seven installed program selections with generated configs and no
-manual MCP/CLI file picker. Portable locations are registered locally and must
-remain available; Arduino Agent's local service must be running.
-
-The selected project folder is visible in connection settings and native-operation
-review, and supplied to the AI. [Save-folder acceptance](docs/research/save-folder-2026-10-17.md)
-covers real native saving without a folder correction and the updated installer.
-
-Start with the [quickstart](docs/quickstart.md). Installed Codex and Claude Code
-clients are detected automatically, and Hazlo can install either one and guide the
-sign-in when it is missing; manual selection remains available. Real
-signed-in Claude conversations and the [Codex native chat test](docs/research/codex-real-chat-2026-10-17.md)
-now pass. Image references support identification
-and reconstruction with a vision-capable connection; Rea supplies native
-software/firmware analysis.
-
-| Program | Verified scope and relevant limit |
-|---|---|
-| FreeCAD / CADPilot | Native creation/edit/readback, mixed units, image reconstruction, native saving and STEP export; exact source scopes are recorded |
-| CADCraft | Selected patched native MCP runtime; real chat edit/Save As and independently checked DXF; installed stock runtime stays separate |
-| Arduino Agent | Current release chat, visible native 250/125 ms edits and readback; its MCP writer saves immediately |
-| Arduino CLI | Verified Uno compilation and saved artifacts; no firmware upload or live-editor claim |
-| KiCad / Konnect | Current release PCB chat, natural component identification and inch/mm native moves; KiCad 10 live schematics stay deferred |
-| OrcaSlicer | Selected MCP runtime live chat edits plus offline profile/slice/G-code finalization; project saving stays in Orca and transforms lack native Undo |
-| Rea | Bundled runtime with automatic 207-tool connection; earlier real approved JavaScript analysis/result review; optional engines may need installation; not a physical photo-to-CAD engine |
-
-See [finishing evidence](docs/research/app-finish-2026-10-17.md),
-[current acceptance and Windows package status](docs/native-flow-status.md) and
-the [application goal](docs/application-goal.md). Host conversations, debug
-checks and guest installation tests retain their distinct scope. Editing and
-slicing do not establish physical manufacturing readiness.
-
-Native MCP schemas and CLI help govern execution. Repository checks refresh
-catalog/release metadata and never install programs; installation always needs
-your approval of the exact packages. Further
-model benchmarking remains deferred; application integration is the priority.
-Developer build instructions and historical tests are in
-[apps/desktop](apps/desktop/README.md). Earlier research and exact initial
-combinations remain available in [supported combinations](docs/supported-combinations.md).
+- [Guide from A to Z](docs/guide.md): for everyone
+- [Quickstart](docs/quickstart.md): connection details and technical limits
+- [What has been tested](docs/native-flow-status.md) and [supported combinations](docs/supported-combinations.md)
+- [Application goal](docs/application-goal.md) and [finishing evidence](docs/research/app-finish-2026-10-17.md)
+- [Build it yourself](apps/desktop/README.md): a Rust and Tauri app
+- [Website](website/README.md): build, preview and hosting
 
 ## License
 
 Hazlo Mexa's original code is licensed under the [MIT License](LICENSE).
 Third-party applications and dependencies retain their own licenses.
-
-## Website
-
-The [landing page](website/) is ready for Cloudflare Pages. See [website setup and hosting](website/README.md) for build, preview, and deployment settings.

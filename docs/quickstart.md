@@ -1,5 +1,8 @@
 # Use Hazlo Mexa
 
+New to Hazlo? Start with the [guide from A to Z](guide.md), which has pictures.
+This page has the connection details and technical limits.
+
 Hazlo is a chat. The connected programs own their editors and documents.
 
 The line at the top shows whether your AI, program and project are ready.
@@ -8,7 +11,8 @@ including an installed AI client whose version is not supported. **Historial**
 opens saved conversations and results. A new conversation offers three examples;
 choosing one only writes the message, so you can edit it before sending.
 
-1. Open or create a local project in **Conexiones**. **Carpeta del proyecto**
+1. Open or create a local project in **Conexiones**, or skip this and Hazlo uses a
+   local space of its own. **Carpeta del proyecto**
    shows its full folder; project files and chat history are kept there.
 2. Choose your AI. Hazlo automatically checks installed Codex and Claude Code
    clients. If yours is missing, or is another version, a card above the message
@@ -93,12 +97,12 @@ Verified client versions are Codex 0.159.2 and Claude Code 2.1.285/2.1.302.
 Both have real signed-in chat evidence; Codex's [native edit/Save As test](research/codex-real-chat-2026-10-17.md)
 uses its separate Hazlo account connection.
 The existing Ollama choices remain available; local model quality is experimental.
-Source builds also allow Claude/Codex to research public documentation with their
-native web tools and cite sources before proposing native edits. Queries and URLs
-go to the selected provider; do not include private data. This research change
-is not yet in the alpha.5 installer. Model-specific compatibility still needs
+The AI clients' own web search is turned off. To read public documentation, the AI
+proposes one exact HTTPS address and its purpose. Hazlo contacts the site only
+after you approve; the page stays local until you allow the AI to read it.
+Model-specific compatibility still needs
 checking; a manual or search result does not verify a physical repair.
-Source builds include [hazlo-investigate](../apps/desktop/src-tauri/resources/skills/hazlo-investigate/SKILL.md)
+Hazlo includes [hazlo-investigate](../apps/desktop/src-tauri/resources/skills/hazlo-investigate/SKILL.md)
 in the shared agent instructions. It guides unfamiliar repairs and adaptations
 through evidence, alternative routes and small tests, using Rea or the connected
 program's actual tools. Ordinary edits remain direct; no manual skill setup is needed.
