@@ -12,7 +12,11 @@ npm run dev
 
 The preview opens at http://127.0.0.1:4173. It serves only the page's public assets. Stop it with Ctrl+C.
 
-## Cloudflare Pages
+## GitHub Pages
+
+`.github/workflows/website.yml` tests and publishes the site to https://siskomx.github.io/HazloMX/ whenever `website/` changes on `main`. It needs **Settings → Pages → Source: GitHub Actions**, once. Keep links between the site's own files relative, because the site lives under `/HazloMX/`. GitHub Pages ignores `public/_headers`.
+
+## Cloudflare Pages (alternative)
 
 Connect the GitHub repository in Cloudflare Pages and use:
 

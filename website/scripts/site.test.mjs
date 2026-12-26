@@ -11,8 +11,12 @@ test('build includes the landing page, referenced assets and deployment headers'
     const html = readFileSync(new URL(`../dist/${page}`, import.meta.url), 'utf8');
     assert.match(html, /<title>Hazlo Mexa/);
     assert.match(html, /href="https:\/\/github\.com\/siskomx\/HazloMX\/releases"/);
-    for (const [, asset] of html.matchAll(/(?:href|src)="\/([^"#]+)"/g)) {
-      assert.ok(existsSync(new URL(`../dist/${asset}`, import.meta.url)), `${page}: missing ${asset}`);
+    // Relative links work both at a domain root and under GitHub Pages' /HazloMX/ path.
+    for (const [, link] of html.matchAll(/(?:href|src)="([^"#]+)"/g)) {
+      if (link.startsWith('https://')) continue;
+      assert.ok(!link.startsWith('/'), `${page}: ${link} breaks under a subfolder`);
+      const file = new URL(link.endsWith('/') ? `${link}index.html` : link, new URL(`../dist/${page}`, import.meta.url));
+      assert.ok(existsSync(file), `${page}: missing ${link}`);
     }
     for (const [, id] of html.matchAll(/href="#([^"]+)"/g)) assert.ok(html.includes(`id="${id}"`), `${page}: missing #${id}`);
   }
